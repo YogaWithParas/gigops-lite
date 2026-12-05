@@ -56,6 +56,8 @@ uv run python -m gigops_agents.scripts.hello --live   # one real call
 # Run the 10 sample messages through the graph and print each route.
 uv run python -m gigops_agents.scripts.triage_samples                          # offline, free
 uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    # real model
+# Messages run in parallel (GIGOPS_BATCH_CONCURRENCY, default 4; override with --concurrency N).
+# The run ends with a combined report; it exits 4 if any message failed.
 
 # Score the front desk against 32 labelled messages (see ../docs/agents/evals/README.md).
 uv run python -m gigops_agents.evals.front_desk --recorded <record>          # free re-score

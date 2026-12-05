@@ -170,8 +170,10 @@ def test_script_reports_network_errors_per_message(
         raise ConnectionError("provider unreachable")
 
     monkeypatch.setattr(triage_samples, "fixture_triage_model", lambda: RunnableLambda(down))
-    assert triage_samples.main([]) == 0  # one message per failure; the batch continues
-    out = capsys.readouterr().out
+    assert triage_samples.main([]) == 4  # every message is tried, but failures are not success
+    captured = capsys.readouterr()
+    out = captured.out
+    assert "10 message(s) failed" in captured.err
     assert out.count("ConnectionError: provider unreachable") == 10
     assert "error 10" in out
 

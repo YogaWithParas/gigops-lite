@@ -59,6 +59,15 @@ class OneMessage(TypedDict):
     message: InboxMessage
 
 
+def order_results(results: list[ItemResult]) -> list[ItemResult]:
+    """Put results back in inbox order.
+
+    LangGraph already merges parallel branches in the order they were sent, not the order
+    they finish, so this is a safety net that makes the order part of our own contract.
+    """
+    return sorted(results, key=lambda r: r.position)
+
+
 def build_batch_graph(
     models: FrontDeskModels, threshold: float = DEFAULT_THRESHOLD
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
@@ -100,7 +109,7 @@ def build_batch_graph(
         return {"results": [done]}
 
     def collect(state: BatchState) -> dict[str, Any]:
-        ordered = sorted(state.get("results", []), key=lambda r: r.position)
+        ordered = order_results(state.get("results", []))
         summary: dict[str, int] = {"total": len(ordered)}
         for result in ordered:
             key = result.route if result.status == "ok" and result.route else "error"
@@ -132,5 +141,4 @@ def run_batch(
         return [], {"total": 0}
     config: RunnableConfig = {"max_concurrency": concurrency}
     out = build_batch_graph(models, threshold).invoke({"messages": messages}, config=config)
-    ordered = sorted(out["results"], key=lambda r: r.position)
-    return ordered, out["summary"]
+    return order_results(out["results"]), out["summary"]

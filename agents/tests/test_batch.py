@@ -8,7 +8,7 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 
-from gigops_agents.front_desk.batch import run_batch
+from gigops_agents.front_desk.batch import ItemResult, order_results, run_batch
 from gigops_agents.front_desk.graph import FrontDeskModels
 from gigops_agents.front_desk.samples import (
     fixture_triage_model,
@@ -43,7 +43,7 @@ WRITER = RunnableLambda(lambda _: AIMessage(content="Here is how."))
 def test_n_messages_give_n_results_in_inbox_order() -> None:
     messages = inbox(9)
 
-    # A slower triage for early messages makes them finish last, so order must be restored.
+    # Early messages finish last; LangGraph still merges in send order, and we sort as well.
     def slow_first(prompt: list[BaseMessage]) -> Any:
         number = int(str(prompt[-1].content).rsplit(" ", 1)[1])
         time.sleep(0.01 * (9 - number))
@@ -110,3 +110,38 @@ def test_sample_inbox_combined_report() -> None:
     results, summary = run_batch(models, load_inbox())
     assert len(results) == 10
     assert summary == {"total": 10, "needs_human": 4, "resolve": 4, "clarify": 2}
+
+
+def test_order_results_sorts_shuffled_input() -> None:
+    shuffled = [
+        ItemResult(position=p, message_id=f"x{p}", status="ok", route="resolve")
+        for p in (2, 0, 3, 1)
+    ]
+    assert [r.position for r in order_results(shuffled)] == [0, 1, 2, 3]
+
+
+def test_budget_is_exact_under_threads() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    budget = LiveCallBudget(25)
+
+    def try_take(_: int) -> bool:
+        try:
+            budget.take()
+        except LiveCallLimitError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        outcomes = list(pool.map(try_take, range(200)))
+    assert sum(outcomes) == 25 and budget.used == 25
+
+
+def test_concurrency_setting_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gigops_agents.config import ConfigError, read_settings
+
+    base = {"GIGOPS_LLM_PROVIDER": "anthropic", "GIGOPS_LLM_MODEL": "m"}
+    assert read_settings(base).batch_concurrency == 4
+    assert read_settings({**base, "GIGOPS_BATCH_CONCURRENCY": "2"}).batch_concurrency == 2
+    with pytest.raises(ConfigError):
+        read_settings({**base, "GIGOPS_BATCH_CONCURRENCY": "0"})

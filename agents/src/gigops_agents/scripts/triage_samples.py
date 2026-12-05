@@ -11,7 +11,7 @@ import os
 import sys
 
 from gigops_agents.config import ConfigError, load_env_file, read_settings
-from gigops_agents.front_desk.batch import DEFAULT_CONCURRENCY, run_batch
+from gigops_agents.front_desk.batch import run_batch
 from gigops_agents.front_desk.graph import (
     DEFAULT_THRESHOLD,
     FrontDeskModels,
@@ -29,7 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
     parser.add_argument("--max-calls", type=int, default=20)
-    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    parser.add_argument(
+        "--concurrency", type=int, default=None, help="default: GIGOPS_BATCH_CONCURRENCY (4)"
+    )
     args = parser.parse_args(argv)
 
     inbox = load_inbox()
@@ -52,25 +54,28 @@ def main(argv: list[str] | None = None) -> int:
             triage=with_budget(live.triage, budget), writer=with_budget(live.writer, budget)
         )
         threshold = settings.confidence_threshold
+        concurrency = settings.batch_concurrency
         source = f"live: {settings.provider}:{settings.model}"
     else:
         load_env_file()
         try:  # offline runs still honour GIGOPS_CONFIDENCE_THRESHOLD when it is set
-            threshold = read_settings(
-                {**os.environ, "GIGOPS_LLM_MODEL": "offline"}
-            ).confidence_threshold
+            offline_settings = read_settings({**os.environ, "GIGOPS_LLM_MODEL": "offline"})
+            threshold = offline_settings.confidence_threshold
+            concurrency = offline_settings.batch_concurrency
         except ConfigError as exc:
             print(f"Config problem: {exc}", file=sys.stderr)
             return 2
         models = FrontDeskModels(triage=fixture_triage_model(), writer=fixture_writer_model())
         source = "offline fixture (hand-written examples, not model output)"
 
-    if args.concurrency < 1:
+    if args.concurrency is not None:
+        concurrency = args.concurrency
+    if concurrency < 1:
         print("--concurrency must be at least 1", file=sys.stderr)
         return 2
     print(f"Source: {source}   Confidence threshold: {threshold}\n")
     try:
-        results, summary = run_batch(models, inbox, threshold, args.concurrency)
+        results, summary = run_batch(models, inbox, threshold, concurrency)
     except LiveCallLimitError as exc:
         print(f"\nStopped: {exc}", file=sys.stderr)
         return 3
@@ -92,6 +97,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     counts = ", ".join(f"{k} {v}" for k, v in summary.items() if k != "total")
     print(f"\nCombined report: {summary['total']} messages: {counts}")
+    errors = summary.get("error", 0)
+    if errors:
+        print(f"{errors} message(s) failed; see the error rows above.", file=sys.stderr)
+        return 4
     return 0
 
 

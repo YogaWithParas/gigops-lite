@@ -40,6 +40,7 @@ class Settings:
     confidence_threshold: float
     max_live_calls: int
     judge_model: str | None = None  # optional different model for LLM-as-judge
+    batch_concurrency: int = 4  # how many inbox messages are processed at once
 
     @property
     def key_variable(self) -> str:
@@ -110,6 +111,7 @@ def read_settings(env: Mapping[str, str] | None = None) -> Settings:
         confidence_threshold=_float(source, "GIGOPS_CONFIDENCE_THRESHOLD", 0.6, 0.0, 1.0),
         max_live_calls=_int(source, "GIGOPS_MAX_LIVE_CALLS", 50),
         judge_model=_blank_to_none(source.get("GIGOPS_JUDGE_MODEL")),
+        batch_concurrency=_int(source, "GIGOPS_BATCH_CONCURRENCY", 4),
     )
 
 

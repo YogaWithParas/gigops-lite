@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from langchain_core.runnables import Runnable, RunnableLambda
@@ -19,15 +20,17 @@ class LiveCallBudget:
             raise ValueError("max_calls must be at least 1")
         self.max_calls = max_calls
         self.used = 0
+        self._lock = threading.Lock()  # parallel branches share one budget
 
     def take(self) -> None:
         """Reserve one call. Call this BEFORE each real model call."""
-        if self.used >= self.max_calls:
-            raise LiveCallLimitError(
-                f"Live-call cap reached ({self.max_calls}). Raise --max-calls only if the "
-                "spend limit in docs/agents/NEEDS_YOU.md allows it."
-            )
-        self.used += 1
+        with self._lock:
+            if self.used >= self.max_calls:
+                raise LiveCallLimitError(
+                    f"Live-call cap reached ({self.max_calls}). Raise --max-calls only if the "
+                    "spend limit in docs/agents/NEEDS_YOU.md allows it."
+                )
+            self.used += 1
 
 
 def with_budget(runnable: Runnable[Any, Any], budget: LiveCallBudget) -> Runnable[Any, Any]:
