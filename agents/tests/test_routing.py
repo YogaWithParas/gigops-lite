@@ -163,15 +163,17 @@ def test_script_stops_cleanly_when_cap_is_hit(
     assert "Stopped: Live-call cap reached" in capsys.readouterr().err
 
 
-def test_script_stops_cleanly_on_network_error(
+def test_script_reports_network_errors_per_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def down(_: object) -> object:
         raise ConnectionError("provider unreachable")
 
     monkeypatch.setattr(triage_samples, "fixture_triage_model", lambda: RunnableLambda(down))
-    assert triage_samples.main([]) == 4
-    assert "ConnectionError: provider unreachable" in capsys.readouterr().err
+    assert triage_samples.main([]) == 0  # one message per failure; the batch continues
+    out = capsys.readouterr().out
+    assert out.count("ConnectionError: provider unreachable") == 10
+    assert "error 10" in out
 
 
 def test_offline_script_honours_threshold_setting(

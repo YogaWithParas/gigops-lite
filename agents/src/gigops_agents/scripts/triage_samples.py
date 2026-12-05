@@ -1,4 +1,4 @@
-"""Run the front desk graph over the sample inbox and print where each message goes.
+"""Triage the sample inbox in parallel and print a combined report.
 
 uv run python -m gigops_agents.scripts.triage_samples                       # offline fixture
 uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20 # real model
@@ -11,10 +11,10 @@ import os
 import sys
 
 from gigops_agents.config import ConfigError, load_env_file, read_settings
+from gigops_agents.front_desk.batch import DEFAULT_CONCURRENCY, run_batch
 from gigops_agents.front_desk.graph import (
     DEFAULT_THRESHOLD,
     FrontDeskModels,
-    build_front_desk_graph,
     build_live_models,
 )
 from gigops_agents.front_desk.samples import (
@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
     parser.add_argument("--max-calls", type=int, default=20)
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
     args = parser.parse_args(argv)
 
     inbox = load_inbox()
@@ -64,27 +65,33 @@ def main(argv: list[str] | None = None) -> int:
         models = FrontDeskModels(triage=fixture_triage_model(), writer=fixture_writer_model())
         source = "offline fixture (hand-written examples, not model output)"
 
-    graph = build_front_desk_graph(models, threshold)
+    if args.concurrency < 1:
+        print("--concurrency must be at least 1", file=sys.stderr)
+        return 2
     print(f"Source: {source}   Confidence threshold: {threshold}\n")
+    try:
+        results, summary = run_batch(models, inbox, threshold, args.concurrency)
+    except LiveCallLimitError as exc:
+        print(f"\nStopped: {exc}", file=sys.stderr)
+        return 3
     print(f"{'id':<4} {'category':<11} {'conf':>5}  {'route':<12} output")
-    for message in inbox:
-        try:
-            state = graph.invoke({"message": message})
-        except LiveCallLimitError as exc:
-            print(f"\nStopped: {exc}", file=sys.stderr)
-            return 3
-        except Exception as exc:  # network or provider error: stop cleanly, no traceback
-            print(f"\nStopped at {message.id}: {type(exc).__name__}: {exc}", file=sys.stderr)
-            return 4
-        triage = state.get("triage")
-        category = triage.category if triage else "(invalid)"
-        conf = f"{triage.confidence:.2f}" if triage else "-"
+    for r in results:
+        if r.status == "error":
+            print(f"{r.message_id:<4} {'-':<11} {'-':>5}  {'error':<12} {r.error}")
+            continue
+        conf = f"{r.confidence:.2f}" if r.confidence is not None else "-"
         output = (
-            state.get("clarifying_question")
-            or state.get("draft_reply")
-            or ("escalated to a person" if state.get("status") == "escalated" else "")
+            r.clarifying_question
+            or r.draft_reply
+            or ("escalated to a person" if r.route == "needs_human" else "")
         )
-        print(f"{message.id:<4} {category:<11} {conf:>5}  {state['route']:<12} {output}")
+        if r.draft_warnings:
+            output += f"  [check: {'; '.join(r.draft_warnings)}]"
+        print(
+            f"{r.message_id:<4} {r.category or '(invalid)':<11} {conf:>5}  {r.route:<12} {output}"
+        )
+    counts = ", ".join(f"{k} {v}" for k, v in summary.items() if k != "total")
+    print(f"\nCombined report: {summary['total']} messages: {counts}")
     return 0
 
 
