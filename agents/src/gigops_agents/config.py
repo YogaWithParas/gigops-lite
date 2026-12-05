@@ -127,10 +127,16 @@ def tracing_enabled(settings: Settings) -> bool:
 
 
 def build_chat_model(settings: Settings) -> BaseChatModel:
-    """Create the real chat model. Only for live runs; tests use fakes instead."""
+    """Create the real chat model. Only for live runs; tests use fakes instead.
+
+    Side effect: when tracing is not fully set up (flag AND key), this turns LangSmith
+    tracing off in this process's environment (both the current and the legacy
+    variable), so a half-configured setup never tries to send traces without a key.
+    """
     require_live_credentials(settings)
     if not tracing_enabled(settings):
         os.environ["LANGSMITH_TRACING"] = "false"
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
     model: BaseChatModel = init_chat_model(
         settings.model, model_provider=settings.provider, api_key=settings.api_key
     )

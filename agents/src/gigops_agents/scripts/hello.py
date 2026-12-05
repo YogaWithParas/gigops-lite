@@ -30,6 +30,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Dry run. Would call {settings.provider}:{settings.model}. Add --live to call it.")
         return 0
 
+    if not 1 <= args.max_calls <= settings.max_live_calls:
+        print(
+            f"--max-calls must be between 1 and {settings.max_live_calls} (GIGOPS_MAX_LIVE_CALLS).",
+            file=sys.stderr,
+        )
+        return 2
+
     try:
         model = build_chat_model(settings)
     except ConfigError as exc:
@@ -42,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Model: {settings.provider}:{settings.model}")
     print(f"Reply: {reply.text}")
     print(f"Token usage: {getattr(reply, 'usage_metadata', None)}")
+    print(f"Live calls used: {budget.used}")
     return 0
 
 
