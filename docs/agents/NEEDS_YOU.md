@@ -52,7 +52,7 @@ How I will verify: the stage 0 `hello` script runs with `--live`, prints the mod
 |---|---|---|---|
 | 0 | `uv run python -m gigops_agents.scripts.hello --live --max-calls 1` | 1 | Proves the key, model name and token reporting work |
 | 1-2 | `uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20` | up to 16 (10 triage + about 6 drafts) | First real triage and routing of the 10 sample messages; compare with the offline fixture table |
-| 3 | `uv run python -m gigops_agents.evals.front_desk --live --max-calls 80` (set `GIGOPS_MAX_LIVE_CALLS=80` for this run) | about 70 (32 triage, about 18 drafts, about 18 judge) | First real eval score: accuracy, confusion table and reply quality. Writes `docs/agents/evals/front-desk-latest.md`; commit it and the file in `agents/evals/recorded/` |
+| 3 | `uv run python -m gigops_agents.evals.front_desk --live`, then `--live --resume <record>` until it finishes, then `--judge <record>` | about 70 in total, in passes of at most 50 (32 triage, about 18 drafts, about 18 judge) | First real eval score: accuracy, confusion table and reply quality. Each pass stops at the per-run cap and saves after every answer. Writes `docs/agents/evals/front-desk-latest.md`; commit it and the record in `agents/evals/recorded/` |
 
 ## Review when you can (work continued with a default)
 - Working branch: the harness was pushed as `claude/project-thread-n2c1um`. On your laptop, start a worktree on a nicer branch name (see the start steps in the project thread); the builder pushes that branch.
@@ -60,6 +60,7 @@ How I will verify: the stage 0 `hello` script runs with `--live`, prints the mod
 - The front desk categories (payout, qa_dispute, task_ops, general) and the 0.6 confidence threshold are starting guesses (0.6 came from the Azure Foundry exercise). The stage 3 evals will show whether to change them.
 - Azure OpenAI as a provider is deferred. Today `GIGOPS_LLM_PROVIDER` accepts `anthropic` or `openai`. Adding Azure later means one new provider value plus its endpoint and API-version settings in `config.py`; no graph code changes. Say if Azure matters for the jobs you're targeting.
 - Stage 1 offline mode prints hand-written example outputs from `agents/data/triage_fixture_outputs.json`, clearly labelled as not model output, so the script is useful before credits exist. The ten sample messages in `agents/data/inbox_samples.json` are invented examples.
+- Evals use the same model as the judge unless you set `GIGOPS_JUDGE_MODEL` (same provider) in `agents/.env`. A model grading its own drafts may score them generously; the results file says so when that happens.
 - Python version: 3.12 or 3.13 (some libraries may not support 3.14 yet).
 
 ## Done

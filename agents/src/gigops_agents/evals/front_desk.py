@@ -6,8 +6,12 @@ Two parts:
 2. Reply scoring with an LLM-as-judge: a second model grades each draft from 1 to 5
    against evals/reply_rubric.md.
 
-    uv run python -m gigops_agents.evals.front_desk --recorded <file.json>   # re-score, free
-    uv run python -m gigops_agents.evals.front_desk --live --max-calls 80    # real model
+    uv run python -m gigops_agents.evals.front_desk --live                    # triage + drafts
+    uv run python -m gigops_agents.evals.front_desk --live --resume <record>  # continue at cap
+    uv run python -m gigops_agents.evals.front_desk --judge <record>          # grade drafts
+    uv run python -m gigops_agents.evals.front_desk --recorded <record>       # re-score, free
+
+Every live pass stops at GIGOPS_MAX_LIVE_CALLS and saves after each answer.
 """
 
 from __future__ import annotations
@@ -16,12 +20,13 @@ import argparse
 import json
 import sys
 from collections import Counter
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from gigops_agents.config import AGENTS_DIR, ConfigError, build_chat_model, load_env_file
 from gigops_agents.config import read_settings as read_env_settings
 from gigops_agents.front_desk.graph import FrontDeskModels, build_front_desk_graph
-from gigops_agents.front_desk.schemas import Category, InboxMessage, SenderRole
+from gigops_agents.front_desk.schemas import Category, InboxMessage, SenderRole, TriageResult
 from gigops_agents.live import LiveCallBudget, LiveCallLimitError, with_budget
 
 EVALS_DIR = AGENTS_DIR / "evals"
@@ -160,40 +165,57 @@ def judge_drafts(
     cases: Sequence[GoldenCase],
     predictions: Sequence[Prediction],
     rubric: str,
+    already: dict[str, JudgeScore | str] | None = None,
+    on_result: Callable[[str, JudgeScore | str], None] | None = None,
 ) -> dict[str, JudgeScore | str]:
-    """Grade every draft. A judge answer that breaks its form is recorded as an error string."""
+    """Grade every draft not graded yet. A judge answer that breaks its form is recorded
+    as an error string instead of crashing the run (the real structured-output wrapper
+    raises inside invoke, so invoke and validation are guarded together)."""
     by_id = {c.id: c for c in cases}
-    results: dict[str, JudgeScore | str] = {}
+    results: dict[str, JudgeScore | str] = dict(already or {})
     for pred in predictions:
-        if not pred.draft_reply or pred.id not in by_id:
+        if not pred.draft_reply or pred.id not in by_id or pred.id in results:
             continue
-        raw = judge.invoke(judge_prompt(rubric, by_id[pred.id], pred.draft_reply))
+        verdict: JudgeScore | str
         try:
-            results[pred.id] = JudgeScore.model_validate(
+            raw = judge.invoke(judge_prompt(rubric, by_id[pred.id], pred.draft_reply))
+            verdict = JudgeScore.model_validate(
                 raw.model_dump() if isinstance(raw, BaseModel) else raw
             )
-        except ValidationError as exc:
-            results[pred.id] = f"invalid judge output: {exc.error_count()} error(s)"
+        except (ValidationError, OutputParserException, ValueError) as exc:
+            verdict = f"invalid judge output: {type(exc).__name__}"
+        results[pred.id] = verdict
+        if on_result:
+            on_result(pred.id, verdict)
     return results
 
 
+def to_prediction(case: GoldenCase, state: dict[str, Any]) -> Prediction:
+    triage = state.get("triage")
+    return Prediction(
+        id=case.id,
+        category=triage.category if triage else None,
+        confidence=triage.confidence if triage else None,
+        route=state["route"],
+        draft_reply=state.get("draft_reply"),
+    )
+
+
 def run_graph(
-    models: FrontDeskModels, threshold: float, cases: Sequence[GoldenCase]
+    models: FrontDeskModels,
+    threshold: float,
+    cases: Sequence[GoldenCase],
+    on_prediction: Callable[[Prediction], None] | None = None,
 ) -> list[Prediction]:
+    """Run each case through the graph. `on_prediction` is called after every case, so a
+    live run can save progress and never lose paid-for answers if it stops early."""
     graph = build_front_desk_graph(models, threshold)
     predictions: list[Prediction] = []
     for case in cases:
-        state = graph.invoke({"message": case.message()})
-        triage = state.get("triage")
-        predictions.append(
-            Prediction(
-                id=case.id,
-                category=triage.category if triage else None,
-                confidence=triage.confidence if triage else None,
-                route=state["route"],
-                draft_reply=state.get("draft_reply"),
-            )
-        )
+        prediction = to_prediction(case, graph.invoke({"message": case.message()}))
+        predictions.append(prediction)
+        if on_prediction:
+            on_prediction(prediction)
     return predictions
 
 
@@ -205,16 +227,18 @@ def render_report(
     threshold: float,
     calls: int | None,
     when: datetime,
+    judge_model: str | None = None,
 ) -> str:
     scores = [j for j in judged.values() if isinstance(j, JudgeScore)]
     avg = average_judge(scores)
     lines = [
         "# Front desk eval: latest result",
         "",
-        f"- Date: {when:%Y-%m-%d %H:%M} UTC",
+        f"- Run date: {when:%Y-%m-%d %H:%M} UTC",
         f"- Model: {model}",
         f"- Confidence threshold: {threshold}",
-        f"- Model calls: {calls if calls is not None else 'not recorded (re-scored from file)'}",
+        f"- Model calls: {calls if calls is not None else 'not recorded'}",
+        f"- Judge model: {judge_model or 'not run'}",
         f"- Golden set: {report.total} messages ({report.clear_cases} clear, "
         f"{report.vague_total} vague)",
         "",
@@ -235,6 +259,12 @@ def render_report(
         row = [str(report.confusion[expected][p]) for p in (*CATEGORIES, "invalid")]
         lines.append(f"| {expected} | " + " | ".join(row) + " |")
     lines += ["", "## Reply quality (LLM-as-judge, rubric in agents/evals/reply_rubric.md)", ""]
+    if judge_model and judge_model == model:
+        lines.append(
+            "Note: the judge is the same model that wrote the drafts, so scores may be "
+            "flattering (self-preference). Set GIGOPS_JUDGE_MODEL to use a different one."
+        )
+        lines.append("")
     if avg is None:
         lines.append("No drafts were judged.")
     else:
@@ -250,90 +280,172 @@ def render_report(
     return "\n".join(lines) + "\n"
 
 
+class Record:
+    """A live run saved to disk after every answer, so nothing paid for is ever lost."""
+
+    def __init__(self, path: Path, data: dict[str, Any]) -> None:
+        self.path = path
+        self.data = data
+
+    @classmethod
+    def new(cls, path: Path, model: str, threshold: float) -> Record:
+        data: dict[str, Any] = {
+            "model": model,
+            "threshold": threshold,
+            "run_at": datetime.now(UTC).isoformat(),
+            "calls": 0,
+            "predictions": [],
+            "judge_model": None,
+            "judged": {},
+        }
+        return cls(path, data)
+
+    @classmethod
+    def load(cls, path: Path) -> Record:
+        return cls(path, json.loads(path.read_text(encoding="utf-8")))
+
+    def predictions(self) -> list[Prediction]:
+        return [Prediction.model_validate(p) for p in self.data["predictions"]]
+
+    def judged(self) -> dict[str, JudgeScore | str]:
+        return {
+            k: JudgeScore.model_validate(v) if isinstance(v, dict) else str(v)
+            for k, v in self.data.get("judged", {}).items()
+        }
+
+    def add_prediction(self, prediction: Prediction) -> None:
+        self.data["predictions"].append(prediction.model_dump())
+        self.save()
+
+    def add_judgement(self, case_id: str, verdict: JudgeScore | str) -> None:
+        self.data["judged"][case_id] = (
+            verdict.model_dump() if isinstance(verdict, JudgeScore) else verdict
+        )
+        self.save()
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+
+
+def _report(record: Record, cases: Sequence[GoldenCase], out: Path) -> str:
+    data = record.data
+    text = render_report(
+        score_triage(cases, record.predictions()),
+        record.judged(),
+        model=data["model"],
+        threshold=float(data["threshold"]),
+        calls=data.get("calls"),
+        when=datetime.fromisoformat(data["run_at"]),
+        judge_model=data.get("judge_model"),
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--live", action="store_true", help="run the real model (costs money)")
-    mode.add_argument("--recorded", type=Path, help="re-score a saved predictions file (free)")
-    parser.add_argument("--max-calls", type=int, default=80)
-    parser.add_argument("--no-judge", action="store_true", help="skip reply grading")
+    mode.add_argument("--live", action="store_true", help="triage + drafts, real model (costs)")
+    mode.add_argument(
+        "--judge", type=Path, metavar="RECORD", help="grade drafts in a record (costs)"
+    )
+    mode.add_argument("--recorded", type=Path, metavar="RECORD", help="re-score a record (free)")
+    parser.add_argument("--resume", type=Path, metavar="RECORD", help="with --live: continue a run")
+    parser.add_argument("--max-calls", type=int, help="defaults to GIGOPS_MAX_LIVE_CALLS")
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "front-desk-latest.md")
     args = parser.parse_args(argv)
 
     cases = load_golden()
-    rubric = RUBRIC_PATH.read_text(encoding="utf-8")
-    judged: dict[str, JudgeScore | str] = {}
-    calls: int | None = None
-
     if args.recorded:
-        saved = json.loads(args.recorded.read_text(encoding="utf-8"))
-        predictions = [Prediction.model_validate(p) for p in saved["predictions"]]
-        model_name, threshold = saved["model"], float(saved["threshold"])
-        judged = {
-            k: JudgeScore.model_validate(v) if isinstance(v, dict) else str(v)
-            for k, v in saved.get("judged", {}).items()
-        }
-    else:
-        load_env_file()
-        try:
-            settings = read_env_settings()
-            if not 1 <= args.max_calls <= settings.max_live_calls:
-                raise ConfigError(
-                    f"--max-calls must be between 1 and {settings.max_live_calls} "
-                    "(GIGOPS_MAX_LIVE_CALLS). A full run with the judge needs about 70."
-                )
-            chat = build_chat_model(settings)
-        except ConfigError as exc:
-            print(f"Config problem: {exc}", file=sys.stderr)
-            return 2
-        from gigops_agents.front_desk.schemas import TriageResult  # local: live path only
+        print(_report(Record.load(args.recorded), cases, args.out))
+        return 0
 
-        budget = LiveCallBudget(args.max_calls)
-        models = FrontDeskModels(
-            triage=with_budget(chat.with_structured_output(TriageResult), budget),
-            writer=with_budget(chat, budget),
+    load_env_file()
+    try:
+        settings = read_env_settings()
+        max_calls = args.max_calls or settings.max_live_calls
+        if not 1 <= max_calls <= settings.max_live_calls:
+            raise ConfigError(
+                f"--max-calls must be between 1 and {settings.max_live_calls} "
+                "(GIGOPS_MAX_LIVE_CALLS). Long evals stop at the cap and continue with --resume."
+            )
+        chat = build_chat_model(settings)
+    except ConfigError as exc:
+        print(f"Config problem: {exc}", file=sys.stderr)
+        return 2
+
+    budget = LiveCallBudget(max_calls)
+    if args.judge:
+        record = Record.load(args.judge)
+        judge_name = settings.judge_model or settings.model
+        judge_chat = (
+            chat
+            if judge_name == settings.model
+            else build_chat_model(replace(settings, model=judge_name))
         )
-        model_name, threshold = (
-            f"{settings.provider}:{settings.model}",
+        record.data["judge_model"] = f"{settings.provider}:{judge_name}"
+        try:
+            judge_drafts(
+                with_budget(judge_chat.with_structured_output(JudgeScore), budget),
+                cases,
+                record.predictions(),
+                RUBRIC_PATH.read_text(encoding="utf-8"),
+                already=record.judged(),
+                on_result=record.add_judgement,
+            )
+        except LiveCallLimitError as exc:
+            print(
+                f"Stopped: {exc}\nSaved progress. Continue with --judge {record.path}",
+                file=sys.stderr,
+            )
+            return 3
+        finally:
+            record.data["calls"] = int(record.data.get("calls") or 0) + budget.used
+            record.save()
+        print(_report(record, cases, args.out))
+        return 0
+
+    model_name = f"{settings.provider}:{settings.model}"
+    if args.resume:
+        record = Record.load(args.resume)
+    else:
+        stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+        record = Record.new(
+            EVALS_DIR / "recorded" / f"front_desk_{stamp}.json",
+            model_name,
             settings.confidence_threshold,
         )
-        try:
-            predictions = run_graph(models, threshold, cases)
-            if not args.no_judge:
-                judge = with_budget(chat.with_structured_output(JudgeScore), budget)
-                judged = judge_drafts(judge, cases, predictions, rubric)
-        except LiveCallLimitError as exc:
-            print(f"Stopped: {exc}", file=sys.stderr)
-            return 3
-        calls = budget.used
-        when = datetime.now(UTC)
-        record = EVALS_DIR / "recorded" / f"front_desk_{when:%Y%m%d_%H%M%S}.json"
-        record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text(
-            json.dumps(
-                {
-                    "model": model_name,
-                    "threshold": threshold,
-                    "calls": calls,
-                    "predictions": [p.model_dump() for p in predictions],
-                    "judged": {
-                        k: v.model_dump() if isinstance(v, JudgeScore) else v
-                        for k, v in judged.items()
-                    },
-                },
-                indent=2,
-            ),
-            encoding="utf-8",
+    if record.data["model"] != model_name:
+        print(
+            f"Config problem: record was made with {record.data['model']}, not {model_name}.",
+            file=sys.stderr,
         )
-        print(f"Saved predictions to {record.relative_to(AGENTS_DIR)}")
-
-    report = score_triage(cases, predictions)
-    text = render_report(
-        report, judged, model=model_name, threshold=threshold, calls=calls, when=datetime.now(UTC)
+        return 2
+    done = {p.id for p in record.predictions()}
+    todo = [c for c in cases if c.id not in done]
+    models = FrontDeskModels(
+        triage=with_budget(chat.with_structured_output(TriageResult), budget),
+        writer=with_budget(chat, budget),
     )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(text, encoding="utf-8")
-    print(text)
+    try:
+        run_graph(
+            models, float(record.data["threshold"]), todo, on_prediction=record.add_prediction
+        )
+    except LiveCallLimitError as exc:
+        print(
+            f"Stopped: {exc}\nSaved {len(record.data['predictions'])}/{len(cases)} predictions. "
+            f"Continue with --live --resume {record.path}",
+            file=sys.stderr,
+        )
+        return 3
+    finally:
+        record.data["calls"] = int(record.data.get("calls") or 0) + budget.used
+        record.save()
+    print(f"Saved predictions to {record.path}")
+    print(_report(record, cases, args.out))
+    print(f"Next (optional, costs): grade the drafts with --judge {record.path}")
     return 0
 
 

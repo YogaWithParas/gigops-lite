@@ -10,6 +10,10 @@ Live runs also save every prediction to `agents/evals/recorded/`, so a run can b
 
 ```bash
 cd agents
-uv run python -m gigops_agents.evals.front_desk --live --max-calls 80          # real model
-uv run python -m gigops_agents.evals.front_desk --recorded evals/recorded/<file>.json   # free
+uv run python -m gigops_agents.evals.front_desk --live                       # triage + drafts (costs)
+uv run python -m gigops_agents.evals.front_desk --live --resume <record>      # continue after the cap
+uv run python -m gigops_agents.evals.front_desk --judge <record>              # grade drafts (costs)
+uv run python -m gigops_agents.evals.front_desk --recorded <record>           # re-score (free)
 ```
+
+Each paid pass stops at `GIGOPS_MAX_LIVE_CALLS` (default 50) and saves after every answer, so nothing paid for is lost. Set `GIGOPS_JUDGE_MODEL` to grade with a different model than the one that wrote the drafts; otherwise the results note that the model graded its own work.

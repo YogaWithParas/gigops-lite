@@ -1,7 +1,7 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 3 (evals), in progress
+Current stage: 3 (evals), review round 2
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
