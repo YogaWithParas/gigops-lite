@@ -43,3 +43,8 @@ Tests: one per route; money and disputes never get a draft; exactly-at-threshold
 1. Each message now goes one of three ways: ask for more detail, hand to a person (anything about money or disputes), or draft a reply.
 2. Drafts are double-checked in code for length and money promises, because a model can ignore its instructions.
 3. The blind review passed first time; its five small suggestions are all fixed.
+
+## Stage 3 plan (base 93f3617)
+Teaches: evals. A golden set with known answers, scoring maths you can test, a confusion table, and an LLM-as-judge with a written rubric.
+Files: agents/evals/{front_desk_golden.jsonl,reply_rubric.md}, src/gigops_agents/evals/front_desk.py, tests/test_evals.py, docs/agents/evals/README.md.
+Tests: scoring maths on a 5-case fixed set (right, wrong, invalid, vague); missing predictions reported; golden set shape (30+, all categories, vague cases, the payout-statement trap); judge records valid and broken answers and skips undrafted cases; report text; re-scoring a recorded file for free; live mode refuses without a key or with a cap above the setting.

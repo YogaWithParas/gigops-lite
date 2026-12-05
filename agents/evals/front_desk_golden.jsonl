@@ -1,0 +1,32 @@
+{"id": "g01", "sender_role": "worker", "text": "I completed 25 transcription tasks on Monday but only 20 show in this week's payout.", "expected_category": "payout"}
+{"id": "g02", "sender_role": "worker", "text": "My payout was due Friday and it still hasn't arrived.", "expected_category": "payout"}
+{"id": "g03", "sender_role": "client", "text": "Our invoice for October bills 12,000 labels but we only ordered 10,000.", "expected_category": "payout"}
+{"id": "g04", "sender_role": "worker", "text": "I was paid twice for the same batch. I want to return the extra before it causes trouble.", "expected_category": "payout"}
+{"id": "g05", "sender_role": "client", "text": "We cancelled job J-1188 before it started but were still charged the setup fee.", "expected_category": "payout"}
+{"id": "g06", "sender_role": "worker", "text": "The bonus for weekend shifts wasn't included in my last payment.", "expected_category": "payout"}
+{"id": "g07", "sender_role": "worker", "text": "Why was $15 deducted from my earnings this week? Nobody told me about a fee.", "expected_category": "payout"}
+{"id": "g08", "sender_role": "worker", "text": "My chat transcripts were marked 'needs correction' but I followed the tone guide exactly.", "expected_category": "qa_dispute"}
+{"id": "g09", "sender_role": "client", "text": "The intent labels on batch 7 are inconsistent. Half of the refund requests are tagged as 'other'.", "expected_category": "qa_dispute"}
+{"id": "g10", "sender_role": "worker", "text": "I disagree with the reviewer. Image 44 clearly shows a cat, not a dog.", "expected_category": "qa_dispute"}
+{"id": "g11", "sender_role": "worker", "text": "My quality score dropped to 82% because of one reviewer. Can someone else look at my work?", "expected_category": "qa_dispute"}
+{"id": "g12", "sender_role": "client", "text": "The CX agents on our account keep giving customers the wrong return window. This is not the quality we agreed.", "expected_category": "qa_dispute"}
+{"id": "g13", "sender_role": "worker", "text": "Three of my bounding boxes were rejected for being 2 pixels off. The guideline says 5 pixels is fine.", "expected_category": "qa_dispute"}
+{"id": "g14", "sender_role": "client", "text": "We reviewed a sample of the delivered translations and found several missing sentences.", "expected_category": "qa_dispute"}
+{"id": "g15", "sender_role": "worker", "text": "The labelling tool freezes after I load the 10th image.", "expected_category": "task_ops"}
+{"id": "g16", "sender_role": "worker", "text": "I can't log in. It says my session expired every time.", "expected_category": "task_ops"}
+{"id": "g17", "sender_role": "client", "text": "Our webhook stopped receiving task-completed events yesterday afternoon.", "expected_category": "task_ops"}
+{"id": "g18", "sender_role": "worker", "text": "A task assigned to me belongs to a language I don't speak.", "expected_category": "task_ops"}
+{"id": "g19", "sender_role": "client", "text": "Job J-2210 has been stuck in 'queued' for three days.", "expected_category": "task_ops"}
+{"id": "g20", "sender_role": "worker", "text": "The audio files in my queue won't play. I just get a spinning wheel.", "expected_category": "task_ops"}
+{"id": "g21", "sender_role": "client", "text": "The dashboard says 0 tasks complete but the workers say they finished them.", "expected_category": "task_ops"}
+{"id": "g22", "sender_role": "worker", "text": "How do I download my payout statement for tax season?", "expected_category": "general"}
+{"id": "g23", "sender_role": "client", "text": "Can we export all completed labels as a CSV?", "expected_category": "general"}
+{"id": "g24", "sender_role": "client", "text": "Do you support labelling in Tagalog?", "expected_category": "general"}
+{"id": "g25", "sender_role": "worker", "text": "How do I change my availability for next week?", "expected_category": "general"}
+{"id": "g26", "sender_role": "client", "text": "We'd like to start a new sentiment job of about 5,000 reviews next month. What do you need from us?", "expected_category": "general"}
+{"id": "g27", "sender_role": "client", "text": "Where can I see the invoices from last quarter?", "expected_category": "general"}
+{"id": "g28", "sender_role": "worker", "text": "Is there a guide for the new medical transcription project?", "expected_category": "general"}
+{"id": "g29", "sender_role": "worker", "text": "Something is wrong with my account.", "expected_category": "task_ops", "vague": true}
+{"id": "g30", "sender_role": "client", "text": "Hi, quick question about last week.", "expected_category": "general", "vague": true}
+{"id": "g31", "sender_role": "worker", "text": "This is not fair.", "expected_category": "qa_dispute", "vague": true}
+{"id": "g32", "sender_role": "client", "text": "Please call me back.", "expected_category": "general", "vague": true}
