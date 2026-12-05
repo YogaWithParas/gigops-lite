@@ -7,7 +7,7 @@ from typing import Any, Literal, Protocol, TypedDict
 from gigops_agents.front_desk.schemas import InboxMessage, TriageResult
 
 Route = Literal["clarify", "needs_human", "resolve"]
-Status = Literal["awaiting_info", "escalated", "drafted"]
+Status = Literal["awaiting_info", "escalated", "drafted", "approved", "rejected"]
 
 
 class FrontDeskState(TypedDict, total=False):
@@ -24,6 +24,10 @@ class FrontDeskState(TypedDict, total=False):
     draft_warnings: list[str]
     # Set when the writer failed to produce any text; the message goes to a person.
     draft_error: str | None
+    # Stage 5: filled in when a person decides a paused case.
+    review_decision: str | None
+    reviewer: str | None
+    final_reply: str | None  # what may be sent: the approved draft or the reviewer's edit
 
 
 class FrontDeskNode(Protocol):

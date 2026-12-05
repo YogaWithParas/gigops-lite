@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
@@ -77,8 +77,15 @@ def make_clarify_node(writer: WriterModel) -> FrontDeskNode:
 
 
 def needs_human(state: FrontDeskState) -> dict[str, Any]:
-    """Money and disputes are never answered automatically. Stage 5 adds the real pause."""
+    """Money and disputes are never answered automatically (no-pause version)."""
     return {"route": "needs_human", "status": "escalated"}
+
+
+def after_resolve(state: FrontDeskState) -> Literal["needs_human", "done"]:
+    """A draft with rule breaks, or no draft at all, goes to a person."""
+    if state.get("draft_error") or state.get("draft_warnings"):
+        return "needs_human"
+    return "done"
 
 
 def make_resolve_node(writer: WriterModel) -> FrontDeskNode:

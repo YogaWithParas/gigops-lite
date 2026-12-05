@@ -117,7 +117,9 @@ def test_rule_breaking_draft_is_flagged() -> None:
         writer=RunnableLambda(lambda _: AIMessage(content=long_reply)),
     )
     state = build_front_desk_graph(models).invoke({"message": MESSAGE})
-    assert state["route"] == "resolve"
+    # Stage 5: a draft that breaks the rules is not sent; it goes to a person with the draft.
+    assert state["route"] == "needs_human" and state["status"] == "escalated"
+    assert state["draft_reply"] == long_reply
     assert any("too long" in w for w in state["draft_warnings"])
     assert any("refund" in w for w in state["draft_warnings"])
 
@@ -133,10 +135,12 @@ def test_resolve_prompt_forbids_money_promises() -> None:
 
 
 def test_mermaid_picture_is_up_to_date() -> None:
+    for name, render in export_graphs.PICTURES.items():
+        path = export_graphs.GRAPHS_DIR / name
+        assert path.read_text(encoding="utf-8") == render(), (
+            "Graph changed: run `uv run python -m gigops_agents.scripts.export_graphs`"
+        )
     path = export_graphs.GRAPHS_DIR / "front-desk.md"
-    assert path.read_text(encoding="utf-8") == export_graphs.front_desk_markdown(), (
-        "Graph changed: run `uv run python -m gigops_agents.scripts.export_graphs`"
-    )
     text = path.read_text(encoding="utf-8")
     for node in ("triage", "clarify", "needs_human", "resolve"):
         assert node in text

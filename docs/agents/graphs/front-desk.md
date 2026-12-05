@@ -16,12 +16,13 @@ graph TD;
 	resolve(resolve)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> triage;
+	resolve -. &nbsp;done&nbsp; .-> __end__;
+	resolve -.-> needs_human;
 	triage -.-> clarify;
 	triage -.-> needs_human;
 	triage -.-> resolve;
 	clarify --> __end__;
 	needs_human --> __end__;
-	resolve --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc

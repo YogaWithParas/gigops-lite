@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.runnables import RunnableLambda
+from langgraph.types import Command
+
+from gigops_agents.front_desk.graph import FrontDeskModels, build_front_desk_graph
+from gigops_agents.front_desk.review import (
+    NotPausedError,
+    ReviewPayloadError,
+    open_checkpointer,
+    parse_decision,
+    pending_review,
+    resume_case,
+    thread_config,
+)
+from gigops_agents.front_desk.schemas import InboxMessage
+
+PAYOUT = InboxMessage(id="h1", sender_role="worker", text="My payout for task 88 is missing.")
+GENERAL = InboxMessage(id="h2", sender_role="client", text="Can we get a weekly report?")
+RISKY_DRAFT = "We will refund you today."  # promises money, so it must be reviewed
+
+
+class Counter:
+    """Counts model calls so we can prove nothing runs twice."""
+
+    def __init__(self, reply: Any) -> None:
+        self.calls = 0
+        self.reply = reply
+
+    def __call__(self, _: list[BaseMessage]) -> Any:
+        self.calls += 1
+        return self.reply
+
+
+def models_for(category: str, draft: str = RISKY_DRAFT) -> tuple[FrontDeskModels, Counter, Counter]:
+    triage = Counter({"summary": "case", "category": category, "confidence": 0.9, "reason": "r"})
+    writer = Counter(AIMessage(content=draft))
+    return (
+        FrontDeskModels(triage=RunnableLambda(triage), writer=RunnableLambda(writer)),
+        triage,
+        writer,
+    )
+
+
+def start(db: Path, models: FrontDeskModels, message: InboxMessage, thread: str) -> dict[str, Any]:
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        out: dict[str, Any] = graph.invoke({"message": message}, config=thread_config(thread))
+        return out
+
+
+def test_payout_pauses_with_the_case_for_a_reviewer(tmp_path: Path) -> None:
+    models, _, writer = models_for("payout")
+    out = start(tmp_path / "cp.sqlite", models, PAYOUT, "t1")
+    [paused] = out["__interrupt__"]
+    assert paused.value["message_id"] == "h1"
+    assert paused.value["summary"] == "case" and paused.value["category"] == "payout"
+    assert paused.value["draft_reply"] is None
+    assert paused.value["allowed_decisions"] == ["edit", "reject"]
+    assert writer.calls == 0  # money questions never get an automatic draft
+    assert "final_reply" not in out
+
+
+def test_risky_draft_pauses_with_the_draft(tmp_path: Path) -> None:
+    models, _, _ = models_for("general")
+    out = start(tmp_path / "cp.sqlite", models, GENERAL, "t1")
+    [paused] = out["__interrupt__"]
+    assert paused.value["draft_reply"] == RISKY_DRAFT
+    assert any("refund" in w for w in paused.value["draft_warnings"])
+    assert paused.value["allowed_decisions"] == ["approve", "edit", "reject"]
+
+
+def test_clean_draft_does_not_pause(tmp_path: Path) -> None:
+    models, _, _ = models_for("general", draft="Here is how to set that up.")
+    out = start(tmp_path / "cp.sqlite", models, GENERAL, "t1")
+    assert "__interrupt__" not in out and out["status"] == "drafted"
+
+
+@pytest.mark.parametrize(
+    ("payload", "status", "final_reply"),
+    [
+        ({"decision": "approve", "reviewer": "Prateek"}, "approved", RISKY_DRAFT),
+        (
+            {"decision": "edit", "reviewer": "Prateek", "edited_reply": "We are checking it."},
+            "approved",
+            "We are checking it.",
+        ),
+        ({"decision": "reject", "reviewer": "Prateek"}, "rejected", None),
+    ],
+)
+def test_state_survives_a_restart_and_resumes(
+    tmp_path: Path, payload: dict[str, Any], status: str, final_reply: str | None
+) -> None:
+    db = tmp_path / "cp.sqlite"
+    models, triage, writer = models_for("general")
+    start(db, models, GENERAL, "case-1")
+    # Simulated restart: a new connection and a brand-new graph object on the same file.
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        assert pending_review(graph, "case-1")["message_id"] == "h2"
+        out = resume_case(graph, "case-1", payload)
+    assert out["status"] == status
+    assert out["final_reply"] == final_reply
+    assert out["reviewer"] == "Prateek" and out["review_decision"] == payload["decision"]
+    assert (triage.calls, writer.calls) == (1, 1)  # resuming did not redo earlier steps
+
+
+def test_threads_are_kept_apart(tmp_path: Path) -> None:
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("payout")
+    start(db, models, PAYOUT, "a")
+    start(db, models, PAYOUT, "b")
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        resume_case(graph, "a", {"decision": "reject", "reviewer": "R"})
+        assert pending_review(graph, "a") is None
+        assert pending_review(graph, "b") is not None
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"decision": "maybe", "reviewer": "R"}, "decision"),
+        ({"decision": "edit", "reviewer": "R"}, "edited_reply"),
+        ({"decision": "edit", "reviewer": "R", "edited_reply": "   "}, "edited_reply"),
+        ({"decision": "approve", "reviewer": "R", "edited_reply": "x"}, "must not include"),
+        ({"decision": "approve", "reviewer": ""}, "reviewer"),
+        ({"decision": "approve", "reviewer": "R", "extra": 1}, "extra"),
+        ("approve", "payload"),
+    ],
+)
+def test_invalid_payload_is_rejected_clearly(payload: Any, expected: str) -> None:
+    with pytest.raises(ReviewPayloadError, match="Invalid review decision") as info:
+        parse_decision(payload)
+    assert expected in str(info.value)
+
+
+def test_invalid_payload_leaves_the_case_paused(tmp_path: Path) -> None:
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("payout")
+    start(db, models, PAYOUT, "t1")
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        with pytest.raises(ReviewPayloadError):
+            resume_case(graph, "t1", {"decision": "edit", "reviewer": "R"})
+        # Approving is not allowed when there is no draft; checked inside the node too.
+        with pytest.raises(ReviewPayloadError, match="no draft to approve"):
+            resume_case(graph, "t1", {"decision": "approve", "reviewer": "R"})
+        # A raw Command that skips our helper is checked by the node, which pauses again
+        # and says what was wrong instead of crashing.
+        again = graph.invoke(Command(resume={"decision": "nope"}), config=thread_config("t1"))
+        assert "Invalid review decision" in again["__interrupt__"][0].value["last_error"]
+        assert pending_review(graph, "t1")["last_error"].startswith("Invalid review decision")
+        out = resume_case(graph, "t1", {"decision": "edit", "reviewer": "R", "edited_reply": "Hi"})
+    assert out["status"] == "approved" and out["final_reply"] == "Hi"
+
+
+def test_resuming_twice_does_not_run_the_step_twice(tmp_path: Path) -> None:
+    db = tmp_path / "cp.sqlite"
+    models, triage, writer = models_for("general")
+    start(db, models, GENERAL, "t1")
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        first = resume_case(graph, "t1", {"decision": "approve", "reviewer": "A"})
+        with pytest.raises(NotPausedError):
+            resume_case(graph, "t1", {"decision": "reject", "reviewer": "B"})
+        after = graph.get_state(thread_config("t1")).values
+    assert first["status"] == after["status"] == "approved"
+    assert after["reviewer"] == "A"
+    assert (triage.calls, writer.calls) == (1, 1)
+
+
+def test_unknown_thread_is_not_paused(tmp_path: Path) -> None:
+    models, _, _ = models_for("payout")
+    with open_checkpointer(tmp_path / "cp.sqlite") as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        with pytest.raises(NotPausedError):
+            resume_case(graph, "nope", {"decision": "reject", "reviewer": "R"})
+
+
+def test_without_a_checkpointer_needs_human_just_escalates() -> None:
+    models, _, _ = models_for("payout")
+    out = build_front_desk_graph(models).invoke({"message": PAYOUT})
+    assert out["status"] == "escalated" and "__interrupt__" not in out
+
+
+def test_review_script_round_trip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from gigops_agents.scripts import review_cases
+
+    db = ["--db", str(tmp_path / "cp.sqlite")]
+    assert review_cases.main([*db, "start"]) == 0
+    started = capsys.readouterr().out
+    assert started.count("PAUSED for review") >= 4  # the 4 payout and QA dispute samples
+    assert review_cases.main([*db, "start"]) == 0  # running again does not redo cases
+    assert "already started" in capsys.readouterr().out
+    assert review_cases.main([*db, "list"]) == 0
+    listed = capsys.readouterr().out
+    case = next(line for line in listed.splitlines() if line.startswith("demo:"))
+    bad = review_cases.main([*db, "decide", case, "--decision", "edit", "--reviewer", "P"])
+    assert bad == 2 and "edited_reply" in capsys.readouterr().err
+    ok = ["decide", case, "--decision", "edit", "--reviewer", "P", "--reply", "On it."]
+    assert review_cases.main([*db, *ok]) == 0
+    assert "approved by P" in capsys.readouterr().out
+    assert review_cases.main([*db, *ok]) == 2
+    assert "not waiting" in capsys.readouterr().err

@@ -59,6 +59,12 @@ uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    #
 # Messages run in parallel (GIGOPS_BATCH_CONCURRENCY, default 4; override with --concurrency N).
 # The run ends with a combined report; it exits 4 if any message failed.
 
+# Stage 5: money questions and risky drafts pause for a person (saved in .data/, git-ignored).
+uv run python -m gigops_agents.scripts.review_cases start     # offline sample inbox
+uv run python -m gigops_agents.scripts.review_cases list      # what is waiting, with drafts
+uv run python -m gigops_agents.scripts.review_cases decide demo:m01 --decision edit \
+    --reviewer Prateek --reply "We are checking your payout today."
+
 # Score the front desk against 32 labelled messages (see ../docs/agents/evals/README.md).
 uv run python -m gigops_agents.evals.front_desk --recorded <record>          # free re-score
 uv run python -m gigops_agents.evals.front_desk --live                       # costs
