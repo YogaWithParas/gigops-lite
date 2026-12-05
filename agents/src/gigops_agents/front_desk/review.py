@@ -8,6 +8,7 @@ restart. A reviewer later resumes it with `Command(resume={...})`.
 from __future__ import annotations
 
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -41,11 +42,18 @@ CHECKPOINT_TYPES = [
     ("gigops_agents.front_desk.schemas", "InboxMessage"),
     ("gigops_agents.front_desk.schemas", "TriageResult"),
 ]
+# One small row per decision. Rows are kept on purpose: deleting a finished claim would let
+# a late second resume of the same checkpoint claim it again. At front desk scale this is
+# a few bytes per case.
 CLAIMS_TABLE = """CREATE TABLE IF NOT EXISTS review_claims (
     thread_id TEXT NOT NULL,
     checkpoint_id TEXT NOT NULL,
+    claimed_at REAL NOT NULL,
     PRIMARY KEY (thread_id, checkpoint_id)
 )"""
+# A claim older than this on a case that is STILL paused means the process died mid-resume
+# (killed, power loss). The next reviewer may take it over instead of being stuck forever.
+STALE_CLAIM_SECONDS = 300.0
 
 
 class ReviewPayloadError(ValueError):
@@ -63,6 +71,7 @@ class ReviewDecision(BaseModel):
 
     decision: Decision
     reviewer: str = Field(min_length=1, max_length=80)
+    edited_reply: str | None = Field(default=None, max_length=2000)
 
     @field_validator("reviewer")
     @classmethod
@@ -71,8 +80,6 @@ class ReviewDecision(BaseModel):
         if not value:
             raise ValueError("reviewer must not be blank")
         return value
-
-    edited_reply: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def _reply_matches_decision(self) -> ReviewDecision:
@@ -217,34 +224,44 @@ def resume_case(
     return out
 
 
-def _conn(graph: CompiledStateGraph[Any, Any, Any, Any]) -> sqlite3.Connection:
+def _saver(graph: CompiledStateGraph[Any, Any, Any, Any]) -> SqliteSaver:
     saver = graph.checkpointer
     if not isinstance(saver, SqliteSaver):
         raise TypeError("resume_case needs a graph built with open_checkpointer()")
-    return saver.conn
+    return saver
 
 
 def _claim(
     graph: CompiledStateGraph[Any, Any, Any, Any], thread_id: str, checkpoint_id: str
 ) -> None:
-    conn = _conn(graph)
-    try:
-        with conn:
+    saver = _saver(graph)
+    now = time.time()
+    # saver.lock: threads sharing one connection must not interleave transactions.
+    # The primary key: separate connections or processes cannot both insert.
+    with saver.lock, saver.conn as conn:
+        try:
             conn.execute(
-                "INSERT INTO review_claims (thread_id, checkpoint_id) VALUES (?, ?)",
-                (thread_id, checkpoint_id),
+                "INSERT INTO review_claims (thread_id, checkpoint_id, claimed_at) VALUES (?, ?, ?)",
+                (thread_id, checkpoint_id, now),
             )
-    except sqlite3.IntegrityError:
+            return
+        except sqlite3.IntegrityError:
+            taken_over = conn.execute(
+                "UPDATE review_claims SET claimed_at = ? "
+                "WHERE thread_id = ? AND checkpoint_id = ? AND claimed_at < ?",
+                (now, thread_id, checkpoint_id, now - STALE_CLAIM_SECONDS),
+            ).rowcount
+    if taken_over != 1:
         raise NotPausedError(
             f"Case {thread_id!r} is not waiting for a reviewer (already being decided)."
-        ) from None
+        )
 
 
 def _release(
     graph: CompiledStateGraph[Any, Any, Any, Any], thread_id: str, checkpoint_id: str
 ) -> None:
-    conn = _conn(graph)
-    with conn:
+    saver = _saver(graph)
+    with saver.lock, saver.conn as conn:
         conn.execute(
             "DELETE FROM review_claims WHERE thread_id = ? AND checkpoint_id = ?",
             (thread_id, checkpoint_id),

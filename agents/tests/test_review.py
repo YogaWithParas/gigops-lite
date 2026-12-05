@@ -298,3 +298,57 @@ def test_too_many_bad_raw_answers_leave_it_escalated(tmp_path: Path) -> None:
             out = graph.invoke(Command(resume="junk"), config=thread_config("t1"))
     assert "__interrupt__" not in out
     assert out["status"] == "escalated" and out["review_error"]
+
+
+def test_concurrent_resumes_through_one_shared_checkpointer(tmp_path: Path) -> None:
+    import threading
+
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("payout")
+    cases = [f"c{i}" for i in range(15)]
+    for case in cases:
+        start(db, models, PAYOUT, case)
+    wins: dict[str, list[str]] = {case: [] for case in cases}
+    errors: list[BaseException] = []
+    with open_checkpointer(db) as saver:  # one connection shared by every thread
+        graph = build_front_desk_graph(models, checkpointer=saver)
+
+        def reviewer(case: str, name: str, barrier: threading.Barrier) -> None:
+            barrier.wait()
+            try:
+                resume_case(graph, case, {"decision": "reject", "reviewer": name})
+                wins[case].append(name)
+            except NotPausedError:
+                pass
+            except BaseException as exc:  # any raw sqlite error is a failure
+                errors.append(exc)
+
+        threads = []
+        for case in cases:
+            barrier = threading.Barrier(2)
+            threads += [threading.Thread(target=reviewer, args=(case, n, barrier)) for n in "AB"]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert errors == []
+        assert all(len(w) == 1 for w in wins.values()), wins
+        assert all(pending_review(graph, case) is None for case in cases)
+
+
+def test_stale_claim_from_a_crash_can_be_taken_over(tmp_path: Path) -> None:
+    from gigops_agents.front_desk import review
+
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("payout")
+    start(db, models, PAYOUT, "t1")
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        checkpoint_id = graph.get_state(thread_config("t1")).config["configurable"]["checkpoint_id"]
+        review._claim(graph, "t1", checkpoint_id)  # a resume that then "crashed"
+        with pytest.raises(NotPausedError, match="already being decided"):
+            resume_case(graph, "t1", {"decision": "reject", "reviewer": "R"})
+        with saver.conn as conn:  # pretend the crash was long ago
+            conn.execute("UPDATE review_claims SET claimed_at = claimed_at - 3600")
+        out = resume_case(graph, "t1", {"decision": "reject", "reviewer": "R"})
+    assert out["status"] == "rejected"
