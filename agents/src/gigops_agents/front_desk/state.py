@@ -28,6 +28,7 @@ class FrontDeskState(TypedDict, total=False):
     review_decision: str | None
     reviewer: str | None
     final_reply: str | None  # what may be sent: the approved draft or the reviewer's edit
+    review_error: str | None  # set if a reviewer kept sending invalid answers
 
 
 class FrontDeskNode(Protocol):

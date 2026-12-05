@@ -76,13 +76,8 @@ def make_clarify_node(writer: WriterModel) -> FrontDeskNode:
     return clarify
 
 
-def needs_human(state: FrontDeskState) -> dict[str, Any]:
-    """Money and disputes are never answered automatically (no-pause version)."""
-    return {"route": "needs_human", "status": "escalated"}
-
-
-def after_resolve(state: FrontDeskState) -> Literal["needs_human", "done"]:
-    """A draft with rule breaks, or no draft at all, goes to a person."""
+def after_writer(state: FrontDeskState) -> Literal["needs_human", "done"]:
+    """After clarify or resolve: a draft with rule breaks, or no text at all, goes to a person."""
     if state.get("draft_error") or state.get("draft_warnings"):
         return "needs_human"
     return "done"

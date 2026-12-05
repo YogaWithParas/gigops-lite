@@ -14,10 +14,18 @@ from pathlib import Path
 from typing import Any, Literal
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from gigops_agents.config import AGENTS_DIR
 from gigops_agents.front_desk.state import FrontDeskNode, FrontDeskState
@@ -25,6 +33,19 @@ from gigops_agents.front_desk.state import FrontDeskNode, FrontDeskState
 DEFAULT_DB = AGENTS_DIR / ".data" / "front_desk.sqlite"
 
 Decision = Literal["approve", "edit", "reject"]
+MAX_BAD_ANSWERS = 5
+
+# Types stored in checkpoints. Listing them lets LangGraph load them back safely after a
+# restart (unlisted types log a warning now and will be blocked in a future version).
+CHECKPOINT_TYPES = [
+    ("gigops_agents.front_desk.schemas", "InboxMessage"),
+    ("gigops_agents.front_desk.schemas", "TriageResult"),
+]
+CLAIMS_TABLE = """CREATE TABLE IF NOT EXISTS review_claims (
+    thread_id TEXT NOT NULL,
+    checkpoint_id TEXT NOT NULL,
+    PRIMARY KEY (thread_id, checkpoint_id)
+)"""
 
 
 class ReviewPayloadError(ValueError):
@@ -42,6 +63,15 @@ class ReviewDecision(BaseModel):
 
     decision: Decision
     reviewer: str = Field(min_length=1, max_length=80)
+
+    @field_validator("reviewer")
+    @classmethod
+    def _reviewer_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("reviewer must not be blank")
+        return value
+
     edited_reply: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
@@ -114,8 +144,11 @@ def make_needs_human_node(pause: bool) -> FrontDeskNode:
         # LangGraph keeps every resume value it was given, matched to interrupt() calls in
         # order. So a bad answer must not raise (it would be replayed forever); instead we
         # pause again, telling the reviewer what was wrong.
+        # Each bad raw answer is kept and replayed on later resumes. Only reviewers can add
+        # them (the helper rejects bad answers before they reach the graph), so this stays
+        # small; after MAX_BAD_ANSWERS we stop asking and leave the case escalated.
         request = review_request(state)
-        while True:
+        for _ in range(MAX_BAD_ANSWERS + 1):
             answer = interrupt(request)
             try:
                 decision = parse_decision(answer)
@@ -124,6 +157,7 @@ def make_needs_human_node(pause: bool) -> FrontDeskNode:
                 request = {**request, "last_error": str(exc)}
                 continue
             return {"route": "needs_human", **changes}
+        return {**escalated, "review_error": "too many invalid review answers"}
 
     return needs_human
 
@@ -133,9 +167,11 @@ def open_checkpointer(path: Path | str = DEFAULT_DB) -> Iterator[SqliteSaver]:
     """A SQLite checkpointer on disk. The folder `agents/.data/` is git-ignored."""
     if str(path) != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=30)
     try:
-        yield SqliteSaver(conn)
+        with conn:
+            conn.execute(CLAIMS_TABLE)
+        yield SqliteSaver(conn, serde=JsonPlusSerializer(allowed_msgpack_modules=CHECKPOINT_TYPES))
     finally:
         conn.close()
 
@@ -156,15 +192,60 @@ def resume_case(
 ) -> dict[str, Any]:
     """Validate the reviewer's answer, then resume the paused case exactly once."""
     decision = parse_decision(payload)  # reject bad input before touching the graph
-    request = pending_review(graph, thread_id)
-    if request is None:
+    snapshot = graph.get_state(thread_config(thread_id))
+    waiting = [pending.value for task in snapshot.tasks for pending in task.interrupts]
+    if not waiting:
         raise NotPausedError(f"Case {thread_id!r} is not waiting for a reviewer.")
+    request = waiting[-1]
     if decision.decision not in request["allowed_decisions"]:
         raise ReviewPayloadError(
             f"Invalid review decision: {decision.decision!r} is not allowed here "
             f"(allowed: {', '.join(request['allowed_decisions'])}); there is no draft to approve"
         )
-    out: dict[str, Any] = graph.invoke(
-        Command(resume=decision.model_dump()), config=thread_config(thread_id)
-    )
+    # Claim this exact paused checkpoint in the database before resuming. The primary key
+    # makes the claim atomic across threads and processes, so if two reviewers (or a
+    # double-click) resume at the same moment, only one of them wins.
+    checkpoint_id = snapshot.config["configurable"]["checkpoint_id"]
+    _claim(graph, thread_id, checkpoint_id)
+    try:
+        out: dict[str, Any] = graph.invoke(
+            Command(resume=decision.model_dump()), config=thread_config(thread_id)
+        )
+    except BaseException:
+        _release(graph, thread_id, checkpoint_id)  # nothing was decided; allow a retry
+        raise
     return out
+
+
+def _conn(graph: CompiledStateGraph[Any, Any, Any, Any]) -> sqlite3.Connection:
+    saver = graph.checkpointer
+    if not isinstance(saver, SqliteSaver):
+        raise TypeError("resume_case needs a graph built with open_checkpointer()")
+    return saver.conn
+
+
+def _claim(
+    graph: CompiledStateGraph[Any, Any, Any, Any], thread_id: str, checkpoint_id: str
+) -> None:
+    conn = _conn(graph)
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO review_claims (thread_id, checkpoint_id) VALUES (?, ?)",
+                (thread_id, checkpoint_id),
+            )
+    except sqlite3.IntegrityError:
+        raise NotPausedError(
+            f"Case {thread_id!r} is not waiting for a reviewer (already being decided)."
+        ) from None
+
+
+def _release(
+    graph: CompiledStateGraph[Any, Any, Any, Any], thread_id: str, checkpoint_id: str
+) -> None:
+    conn = _conn(graph)
+    with conn:
+        conn.execute(
+            "DELETE FROM review_claims WHERE thread_id = ? AND checkpoint_id = ?",
+            (thread_id, checkpoint_id),
+        )

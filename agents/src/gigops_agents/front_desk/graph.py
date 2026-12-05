@@ -13,7 +13,7 @@ from gigops_agents.config import Settings, build_chat_model
 from gigops_agents.front_desk.review import make_needs_human_node
 from gigops_agents.front_desk.routing import (
     WriterModel,
-    after_resolve,
+    after_writer,
     choose_route,
     make_clarify_node,
     make_resolve_node,
@@ -67,10 +67,8 @@ def build_front_desk_graph(
         route,
         {"clarify": "clarify", "needs_human": "needs_human", "resolve": "resolve"},
     )
-    graph.add_conditional_edges(
-        "resolve", after_resolve, {"needs_human": "needs_human", "done": END}
-    )
-    graph.add_edge("clarify", END)
+    for node in ("clarify", "resolve"):
+        graph.add_conditional_edges(node, after_writer, {"needs_human": "needs_human", "done": END})
     graph.add_edge("needs_human", END)
     return graph.compile(checkpointer=checkpointer)
 

@@ -18,7 +18,7 @@ from gigops_agents.front_desk.review import (
     resume_case,
     thread_config,
 )
-from gigops_agents.front_desk.schemas import InboxMessage
+from gigops_agents.front_desk.schemas import InboxMessage, TriageResult
 
 PAYOUT = InboxMessage(id="h1", sender_role="worker", text="My payout for task 88 is missing.")
 GENERAL = InboxMessage(id="h2", sender_role="client", text="Can we get a weekly report?")
@@ -208,3 +208,93 @@ def test_review_script_round_trip(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "approved by P" in capsys.readouterr().out
     assert review_cases.main([*db, *ok]) == 2
     assert "not waiting" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("category", ["general", "task_ops"])
+@pytest.mark.parametrize("confidence", [0.9, 0.2])  # 0.9 -> resolve, 0.2 -> clarify
+def test_empty_writer_text_pauses_for_a_person(
+    tmp_path: Path, category: str, confidence: float
+) -> None:
+    triage = Counter(
+        {"summary": "s", "category": category, "confidence": confidence, "reason": "r"}
+    )
+    models = FrontDeskModels(
+        triage=RunnableLambda(triage), writer=RunnableLambda(Counter(AIMessage(content="  ")))
+    )
+    out = start(tmp_path / "cp.sqlite", models, GENERAL, "t1")
+    [paused] = out["__interrupt__"]
+    assert paused.value["draft_error"] is not None
+    assert paused.value["allowed_decisions"] == ["edit", "reject"]
+
+
+def test_two_resumes_at_the_same_moment_only_one_wins(tmp_path: Path) -> None:
+    import threading
+
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("general")
+    start(db, models, GENERAL, "t1")
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def reviewer(name: str, decision: str) -> None:
+        with open_checkpointer(db) as saver:  # separate connection, like a second process
+            graph = build_front_desk_graph(models, checkpointer=saver)
+            barrier.wait()
+            try:
+                resume_case(graph, "t1", {"decision": decision, "reviewer": name})
+                outcomes[name] = "won"
+            except NotPausedError:
+                outcomes[name] = "refused"
+
+    threads = [
+        threading.Thread(target=reviewer, args=("A", "approve")),
+        threading.Thread(target=reviewer, args=("B", "reject")),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(outcomes.values()) == ["refused", "won"]
+    winner = next(name for name, result in outcomes.items() if result == "won")
+    with open_checkpointer(db) as saver:
+        final = build_front_desk_graph(models, checkpointer=saver).get_state(thread_config("t1"))
+    assert final.values["reviewer"] == winner
+
+
+def test_reload_logs_no_unregistered_type_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from langgraph.checkpoint.serde import jsonplus
+
+    monkeypatch.setattr(jsonplus, "_warned_unregistered_types", set())
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("payout")
+    start(db, models, PAYOUT, "t1")
+    with caplog.at_level("WARNING"), open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        assert pending_review(graph, "t1") is not None
+        values = graph.get_state(thread_config("t1")).values
+    assert "unregistered type" not in caplog.text
+    # The saved objects come back as the real types, not plain dicts.
+    assert isinstance(values["message"], InboxMessage)
+    assert isinstance(values["triage"], TriageResult)
+
+
+def test_blank_reviewer_is_rejected() -> None:
+    with pytest.raises(ReviewPayloadError, match="reviewer"):
+        parse_decision({"decision": "reject", "reviewer": "   "})
+    assert parse_decision({"decision": "reject", "reviewer": " Ana "}).reviewer == "Ana"
+
+
+def test_too_many_bad_raw_answers_leave_it_escalated(tmp_path: Path) -> None:
+    from gigops_agents.front_desk.review import MAX_BAD_ANSWERS
+
+    db = tmp_path / "cp.sqlite"
+    models, _, _ = models_for("payout")
+    start(db, models, PAYOUT, "t1")
+    with open_checkpointer(db) as saver:
+        graph = build_front_desk_graph(models, checkpointer=saver)
+        for _ in range(MAX_BAD_ANSWERS + 1):
+            out = graph.invoke(Command(resume="junk"), config=thread_config("t1"))
+    assert "__interrupt__" not in out
+    assert out["status"] == "escalated" and out["review_error"]

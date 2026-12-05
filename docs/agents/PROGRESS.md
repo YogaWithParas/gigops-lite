@@ -1,7 +1,7 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 4 (whole inbox in parallel), in progress
+Current stage: 5 (human in the loop), in review
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
