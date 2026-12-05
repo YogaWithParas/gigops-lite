@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import {
+  Bot,
   Activity,
   BriefcaseBusiness,
   CheckCircle2,
@@ -40,6 +41,9 @@ const eventIcons: Record<AuditEvent["eventType"], typeof CheckCircle2> = {
   "qa.escalated": ShieldCheck,
   "payout.queued": WalletCards,
   "payout.paid": WalletCards,
+  "ai.triage.completed": Bot,
+  "ai.review.requested": Bot,
+  "ai.review.decided": Bot,
 }
 
 const entityTypeOptions: AuditEvent["entityType"][] = ["job", "task", "worker", "review", "payout"]

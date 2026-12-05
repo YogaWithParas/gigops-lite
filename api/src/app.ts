@@ -7,8 +7,10 @@ import { jobsRouter } from "./routes/jobs";
 import { tasksRouter } from "./routes/tasks";
 import { agentsRouter } from "./routes/agents";
 import { auditRouter } from "./routes/audit";
+import { aiFrontDeskRouter } from "./routes/ai-front-desk";
+import { config } from "./config";
 
-export function createApp() {
+export function createApp(options: { agentsUrl?: string } = {}) {
   const app = express();
 
   app.use(cors());
@@ -20,6 +22,7 @@ export function createApp() {
   app.use(tasksRouter);
   app.use(agentsRouter);
   app.use(auditRouter);
+  app.use(aiFrontDeskRouter(options.agentsUrl ?? config.agentsUrl));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

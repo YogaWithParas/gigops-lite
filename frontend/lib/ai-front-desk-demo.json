@@ -1,0 +1,289 @@
+{
+  "cases": [
+    {
+      "audit_errors": [],
+      "case_id": "demo:m01",
+      "category": "payout",
+      "clarifying_question": null,
+      "confidence": 0.93,
+      "draft_error": null,
+      "draft_reply": null,
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m01",
+        "sender_role": "worker",
+        "text": "I finished 40 labelling tasks last week but my payout only shows 32. Can someone check?"
+      },
+      "review_decision": null,
+      "review_request": {
+        "allowed_decisions": [
+          "edit",
+          "reject"
+        ],
+        "category": "payout",
+        "confidence": 0.93,
+        "draft_error": null,
+        "draft_reply": null,
+        "draft_warnings": [],
+        "message_id": "m01",
+        "sender_role": "worker",
+        "summary": "Worker paid for 32 of 40 completed tasks.",
+        "text": "I finished 40 labelling tasks last week but my payout only shows 32. Can someone check?"
+      },
+      "reviewer": null,
+      "route": null,
+      "state": "waiting_for_review"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m02",
+      "category": "payout",
+      "clarifying_question": null,
+      "confidence": 0.95,
+      "draft_error": null,
+      "draft_reply": null,
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m02",
+        "sender_role": "client",
+        "text": "We were charged twice for the November CX batch. Please refund the duplicate."
+      },
+      "review_decision": null,
+      "review_request": {
+        "allowed_decisions": [
+          "edit",
+          "reject"
+        ],
+        "category": "payout",
+        "confidence": 0.95,
+        "draft_error": null,
+        "draft_reply": null,
+        "draft_warnings": [],
+        "message_id": "m02",
+        "sender_role": "client",
+        "summary": "Client charged twice for one CX batch.",
+        "text": "We were charged twice for the November CX batch. Please refund the duplicate."
+      },
+      "reviewer": null,
+      "route": null,
+      "state": "waiting_for_review"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m03",
+      "category": "qa_dispute",
+      "clarifying_question": null,
+      "confidence": 0.9,
+      "draft_error": null,
+      "draft_reply": null,
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m03",
+        "sender_role": "worker",
+        "text": "The reviewer rejected my batch 12 labels but the guidelines say 'neutral' is allowed for mixed reviews."
+      },
+      "review_decision": null,
+      "review_request": {
+        "allowed_decisions": [
+          "edit",
+          "reject"
+        ],
+        "category": "qa_dispute",
+        "confidence": 0.9,
+        "draft_error": null,
+        "draft_reply": null,
+        "draft_warnings": [],
+        "message_id": "m03",
+        "sender_role": "worker",
+        "summary": "Worker disputes rejection of batch 12 labels.",
+        "text": "The reviewer rejected my batch 12 labels but the guidelines say 'neutral' is allowed for mixed reviews."
+      },
+      "reviewer": null,
+      "route": null,
+      "state": "waiting_for_review"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m04",
+      "category": "qa_dispute",
+      "clarifying_question": null,
+      "confidence": 0.86,
+      "draft_error": null,
+      "draft_reply": null,
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m04",
+        "sender_role": "client",
+        "text": "The sentiment labels we received for job J-2041 look wrong. About a third are marked positive when they are clearly complaints."
+      },
+      "review_decision": null,
+      "review_request": {
+        "allowed_decisions": [
+          "edit",
+          "reject"
+        ],
+        "category": "qa_dispute",
+        "confidence": 0.86,
+        "draft_error": null,
+        "draft_reply": null,
+        "draft_warnings": [],
+        "message_id": "m04",
+        "sender_role": "client",
+        "summary": "Client says delivered sentiment labels are wrong.",
+        "text": "The sentiment labels we received for job J-2041 look wrong. About a third are marked positive when they are clearly complaints."
+      },
+      "reviewer": null,
+      "route": null,
+      "state": "waiting_for_review"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m05",
+      "category": "task_ops",
+      "clarifying_question": null,
+      "confidence": 0.94,
+      "draft_error": null,
+      "draft_reply": "[offline example reply: run with --live for a real draft]",
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m05",
+        "sender_role": "worker",
+        "text": "The task page shows a 500 error every time I press submit."
+      },
+      "review_decision": null,
+      "review_request": null,
+      "reviewer": null,
+      "route": "resolve",
+      "state": "drafted"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m06",
+      "category": "task_ops",
+      "clarifying_question": null,
+      "confidence": 0.78,
+      "draft_error": null,
+      "draft_reply": "[offline example reply: run with --live for a real draft]",
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m06",
+        "sender_role": "worker",
+        "text": "My queue has been empty for two days even though I'm marked available."
+      },
+      "review_decision": null,
+      "review_request": null,
+      "reviewer": null,
+      "route": "resolve",
+      "state": "drafted"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m07",
+      "category": "general",
+      "clarifying_question": null,
+      "confidence": 0.88,
+      "draft_error": null,
+      "draft_reply": "[offline example reply: run with --live for a real draft]",
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m07",
+        "sender_role": "client",
+        "text": "Can we add a Spanish-speaking CX queue for our December peak?"
+      },
+      "review_decision": null,
+      "review_request": null,
+      "reviewer": null,
+      "route": "resolve",
+      "state": "drafted"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m08",
+      "category": "general",
+      "clarifying_question": null,
+      "confidence": 0.82,
+      "draft_error": null,
+      "draft_reply": "[offline example reply: run with --live for a real draft]",
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m08",
+        "sender_role": "worker",
+        "text": "How do I download my payout statement for tax season?"
+      },
+      "review_decision": null,
+      "review_request": null,
+      "reviewer": null,
+      "route": "resolve",
+      "state": "drafted"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m09",
+      "category": "task_ops",
+      "clarifying_question": "[offline example question: run with --live for a real draft]",
+      "confidence": 0.35,
+      "draft_error": null,
+      "draft_reply": null,
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m09",
+        "sender_role": "worker",
+        "text": "Something is wrong with my account."
+      },
+      "review_decision": null,
+      "review_request": null,
+      "reviewer": null,
+      "route": "clarify",
+      "state": "awaiting_info"
+    },
+    {
+      "audit_errors": [],
+      "case_id": "demo:m10",
+      "category": "general",
+      "clarifying_question": "[offline example question: run with --live for a real draft]",
+      "confidence": 0.3,
+      "draft_error": null,
+      "draft_reply": null,
+      "draft_warnings": [],
+      "error": null,
+      "final_reply": null,
+      "message": {
+        "id": "m10",
+        "sender_role": "client",
+        "text": "Hi, quick question about last week."
+      },
+      "review_decision": null,
+      "review_request": null,
+      "reviewer": null,
+      "route": "clarify",
+      "state": "awaiting_info"
+    }
+  ],
+  "run_id": "demo",
+  "running": false,
+  "source": "recorded demo run (offline fixture, not model output)",
+  "summary": {
+    "awaiting_info": 2,
+    "drafted": 4,
+    "total": 10,
+    "waiting_for_review": 4
+  }
+}

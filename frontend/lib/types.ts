@@ -112,8 +112,11 @@ export interface AuditEvent {
     | "qa.escalated"
     | "payout.queued"
     | "payout.paid"
+    | "ai.triage.completed"
+    | "ai.review.requested"
+    | "ai.review.decided"
   actor: string
-  entityType: "job" | "task" | "worker" | "review" | "payout"
+  entityType: "job" | "task" | "worker" | "review" | "payout" | "message"
   entityId: string
   summary: string
   details: string

@@ -59,6 +59,12 @@ uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    #
 # Messages run in parallel (GIGOPS_BATCH_CONCURRENCY, default 4; override with --concurrency N).
 # The run ends with a combined report; it exits 4 if any message failed.
 
+# Stage 7: the web service (FastAPI + server-sent events). The api/ proxies to it under
+# /ai/front-desk/ and the web page at /ai/front-desk uses it. See ../docs/agents/DEMO.md.
+uv run python -m gigops_agents.service                 # offline, free, port 8000
+uv run python -m gigops_agents.service --live          # real model, capped per run
+uv run python -m gigops_agents.scripts.export_demo     # re-record the page's demo run
+
 # Stage 6: replies can look up tasks and workers in the GigOps API and write ai.* audit
 # events (start the API first: cd ../api && npm run dev).
 uv run python -m gigops_agents.scripts.triage_samples --live --with-api --max-calls 30

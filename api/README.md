@@ -51,6 +51,15 @@ npm run typecheck
 npm run build
 ```
 
+## AI front desk proxy
+
+`/ai/front-desk/*` forwards to the Python service in `agents/` (default
+`http://localhost:8000`, change with `AGENTS_URL`): `POST /ai/front-desk/runs`,
+`GET /ai/front-desk/runs/:runId`, `GET /ai/front-desk/runs/:runId/events` (server-sent
+events), `POST /ai/front-desk/runs/:runId/cases/:messageId/resume`,
+`GET /ai/front-desk/review-queue`, `GET /ai/front-desk/health`. When the service is not
+running these return `503 AGENTS_UNAVAILABLE`.
+
 ## Unit Tests (Vitest)
 
 ```bash
