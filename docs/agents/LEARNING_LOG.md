@@ -190,3 +190,49 @@ Vague messages are scored separately: for them, the right outcome is a clarifyin
 3. So a different model grades the drafts, avoiding self-preference bias.
 
 </details>
+
+## Stage 4: The whole inbox in parallel
+
+1. **The story.** On Monday morning the support team does not read 200 tickets one by one. A lead hands a stack to each of four people, each works their own pile, and the lead collects the finished tickets back into one tray in the original order. If one ticket is unreadable, that person marks it "couldn't process" and carries on. Stage 4 is that lead.
+
+2. **The LangGraph idea.** This is map-reduce. A dispatch step returns one `Send("process_one", {...})` per message, so LangGraph starts one branch per message (map). Each branch returns `{"results": [one_result]}`, and a reducer on the state field merges them (reduce). Foundry ran one ticket per workflow run; here one graph run handles the whole inbox.
+
+3. **New terms.**
+   - **Send**: an instruction from a routing function meaning "run this node with this private input". Returning a list of them fans out.
+   - **Reducer**: the rule for merging updates to one state field. `Annotated[list[ItemResult], operator.add]` means "append lists together" instead of "last write wins".
+   - **max_concurrency**: a run setting that caps how many branches run at the same moment (ours comes from `GIGOPS_BATCH_CONCURRENCY`, default 4).
+   - **Failure isolation**: catching an error inside one branch so it becomes data (`status="error"`) instead of stopping the whole run.
+
+4. **How it works.**
+
+```mermaid
+flowchart LR
+    S([START]) -->|Send x N| P1[process_one m01]
+    S --> P2[process_one m02]
+    S --> P3[process_one ...]
+    P1 --> C[collect: order + count]
+    P2 --> C
+    P3 --> C
+    C --> E([END])
+```
+
+The spending cap is the one error that is NOT isolated: hitting it stops the whole batch on purpose. The budget counter now uses a lock, because several branches can ask for a call at the same instant.
+
+5. **Where it lives.** `agents/src/gigops_agents/front_desk/batch.py` (`build_batch_graph`, then `run_batch`), then `agents/tests/test_batch.py`, then `scripts/triage_samples.py` for the combined report.
+
+6. **Interview soundbite.** "I used LangGraph's Send API for map-reduce over an inbox: one branch per message, a list reducer to merge results, a concurrency cap from config, per-item failure isolation, and a thread-safe spend cap that still stops the whole run."
+
+7. **Try it yourself.** Run `uv run python -m gigops_agents.scripts.triage_samples --concurrency 1` and then `--concurrency 4`. Then in `test_batch.py`, change the concurrency test's sleep to 0.1 and watch how the run time changes with the limit.
+
+8. **Check yourself.**
+   1. What would happen to `results` without the `operator.add` reducer?
+   2. Why does a network error become an `error` row, but the spending cap stops everything?
+   3. Why does `LiveCallBudget.take()` need a lock now when it did not before?
+
+<details><summary>Answers</summary>
+
+1. Each branch's update would overwrite the last, so only one result would survive.
+2. One bad message should not waste the others, but the cap is a hard spending rule that must never be passed.
+3. Before Stage 4 calls happened one at a time; now several threads can check and increase the counter at once, and without a lock two could both pass the check.
+
+</details>
