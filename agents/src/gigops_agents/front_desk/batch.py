@@ -79,15 +79,15 @@ def build_batch_graph(
             for i, m in enumerate(state["messages"])
         ]
 
-    def process_one(item: OneMessage) -> dict[str, Any]:
-        message = item["message"]
+    def process_one(state: OneMessage) -> dict[str, Any]:
+        message = state["message"]
         try:
             out = front_desk.invoke({"message": message})
         except LiveCallLimitError:
             raise  # the spending cap must stop the whole batch, never be skipped
         except Exception as exc:  # one bad message must not stop the others
             failed = ItemResult(
-                position=item["position"],
+                position=state["position"],
                 message_id=message.id,
                 status="error",
                 error=f"{type(exc).__name__}: {exc}"[:300],
@@ -95,7 +95,7 @@ def build_batch_graph(
             return {"results": [failed]}
         triage = out.get("triage")
         done = ItemResult(
-            position=item["position"],
+            position=state["position"],
             message_id=message.id,
             status="ok",
             route=out.get("route"),
@@ -117,7 +117,7 @@ def build_batch_graph(
         return {"summary": summary}
 
     graph = StateGraph(BatchState)
-    graph.add_node("process_one", process_one)  # type: ignore[call-overload]
+    graph.add_node("process_one", process_one, input_schema=OneMessage)
     graph.add_node("collect", collect)
     graph.add_conditional_edges(START, dispatch, ["process_one"])
     graph.add_edge("process_one", "collect")
