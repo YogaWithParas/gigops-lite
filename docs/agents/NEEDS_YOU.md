@@ -51,7 +51,7 @@ How I will verify: the stage 0 `hello` script runs with `--live`, prints the mod
 | Stage | Command (from agents/) | Expected calls | Why |
 |---|---|---|---|
 | 0 | `uv run python -m gigops_agents.scripts.hello --live --max-calls 1` | 1 | Proves the key, model name and token reporting work |
-| 1 | `uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 10` | 10 | First real triage of the 10 sample messages; compare with the offline fixture table |
+| 1-2 | `uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20` | up to 16 (10 triage + about 6 drafts) | First real triage and routing of the 10 sample messages; compare with the offline fixture table |
 
 ## Review when you can (work continued with a default)
 - Working branch: the harness was pushed as `claude/project-thread-n2c1um`. On your laptop, start a worktree on a nicer branch name (see the start steps in the project thread); the builder pushes that branch.

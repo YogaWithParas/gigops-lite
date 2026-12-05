@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
 
 from gigops_agents.front_desk.schemas import InboxMessage, TriageResult
+
+Route = Literal["clarify", "needs_human", "resolve"]
+Status = Literal["awaiting_info", "escalated", "drafted"]
 
 
 class FrontDeskState(TypedDict, total=False):
@@ -12,6 +15,11 @@ class FrontDeskState(TypedDict, total=False):
     triage: TriageResult | None
     # Set when the model's answer could not be trusted (bad shape or values).
     triage_error: str | None
+    # Which path the router chose, and the outcome of that path.
+    route: Route
+    status: Status
+    clarifying_question: str | None
+    draft_reply: str | None
 
 
 class FrontDeskNode(Protocol):

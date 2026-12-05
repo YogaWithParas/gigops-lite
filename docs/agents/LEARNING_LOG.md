@@ -48,3 +48,49 @@ flowchart LR
 3. `GIGOPS_LLM_MODEL` in `agents/.env`. No code change.
 
 </details>
+
+## Stage 1: The triage node and structured output
+
+1. **The story.** A good receptionist doesn't write an essay about each letter. They fill in the same routing slip every time: what it's about, which department, and how sure they are. If someone hands back a slip with a department that doesn't exist, the supervisor sends it back. Stage 1 gives the AI that slip and checks every one.
+
+2. **The LangGraph idea.** A *graph* with one *node*. In Foundry you dropped an "Invoke agent" box on the canvas and set a JSON schema in its parameters. Here, the box is a Python function (`triage`), the canvas is a `StateGraph`, and the JSON schema is a Pydantic class (`TriageResult`) passed to `with_structured_output`.
+
+3. **New terms.**
+   - *State*: the shared dictionary that flows through the graph (here: the message, the triage result, any error).
+   - *Node*: a function that reads the state and returns only the fields it changes.
+   - *Edge*: an arrow saying which node runs next. `START` and `END` are built-in.
+   - *Structured output*: asking the model to answer only by filling in a schema, instead of free text.
+   - *Pydantic model*: a Python class that checks data (types, allowed values, ranges) and rejects anything else.
+   - *Stub*: a tiny fake used in tests that returns a fixed answer.
+
+4. **How it works.**
+
+```mermaid
+flowchart LR
+    START --> triage[triage node]
+    triage -->|valid form| ok[triage = TriageResult]
+    triage -->|broken form| bad[triage = None, triage_error set]
+    ok --> END
+    bad --> END
+```
+
+The node builds two messages (the rules, then the customer's text), calls the model, and runs the answer through `coerce_triage`. Even a `TriageResult` object is checked again, because a buggy wrapper could skip validation. Network errors are not swallowed: hiding them would make outages look like vague messages.
+
+5. **Where it lives.** Read `agents/src/gigops_agents/front_desk/schemas.py` first, then `triage.py`, `graph.py` and `tests/test_triage.py`.
+
+6. **Interview soundbite.** "In my GigOps project, the triage step uses structured output with a strict Pydantic schema, and I re-validate every answer. A malformed answer is flagged for clarification rather than trusted, and I test seven different ways the model can break the schema."
+
+7. **Try it yourself.** Add a fifth category, `account`, to `Category` in `schemas.py`. Run `uv run pytest` and read which tests fail and why. Then undo it.
+
+8. **Check yourself.**
+   1. Why does the node return only `triage` and `triage_error`, not the whole state?
+   2. Why are network errors allowed to raise while schema errors are caught?
+   3. What does `extra="forbid"` protect against?
+
+<details><summary>Answers</summary>
+
+1. LangGraph merges each node's returned fields into the shared state, so a node only reports what it changed.
+2. A schema error is about this one answer and can be handled by asking for clarification; a network error means the system is unhealthy and must be visible.
+3. The model adding fields that are not on the form.
+
+</details>

@@ -1,12 +1,13 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 1 (triage node), in review
+Current stage: 2 (routing), in progress
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
 | Harness | DONE | 5c78bf3 | n/a (setup only) | Spec, workflow, progress, needs-you, learning log, blind reviewer and tutor agents, stop gate hook, settings and ignore rules (commit e080db9). |
 | 0 (Python service setup) | DONE (live run pending) | e080db9 | 2 (round 1: CHANGES REQUIRED, 1 MAJOR + 4 MINOR; round 2: PASS, 3 MINOR fixed after) | uv project with pinned versions and lock file; settings from agents/.env with clear errors; live-call budget; dry-run-by-default hello script; 16 offline tests that strip every key. Round 1 caught that the pending live run was not logged and that the call cap setting was never enforced. |
+| 1 (triage node) | DONE (live run pending) | 5b26faf | 1 (PASS, 4 MINOR fixed in stage 2) | One-node StateGraph that fills in a TriageResult form with structured output; every answer re-validated; broken answers marked invalid instead of crashing; 10 sample messages; offline fixture table. 34 tests. |
 
 ## Live model usage
 | Date | Stage | Command | Calls | Tokens reported | Notes |
@@ -26,3 +27,13 @@ Tests: missing key and missing model give clear errors; tracing needs flag and k
 Teaches: StateGraph, a node, state as a typed dict, and structured output (the model must fill in a Pydantic form).
 Files: agents/src/gigops_agents/front_desk/{schemas,prompts,state,triage,graph,samples}.py, live.py (budget wrapper), scripts/triage_samples.py, data/inbox_samples.json, data/triage_fixture_outputs.json, tests/test_triage.py.
 Tests: each category passes through; seven kinds of broken output are caught and marked invalid instead of crashing; network errors are not hidden; prompt carries the edge rules; samples cover all categories plus two vague ones; the budget wrapper stops extra calls; script offline and live-without-key paths.
+
+### Stage 1 status for Prateek (plain English)
+1. The front desk can now read a message and fill in a fixed form: summary, category, confidence and reason.
+2. If the AI's answer breaks the form (a made-up category, a confidence of 1.5, plain text), the message is flagged instead of trusted.
+3. The blind review passed first time with four small suggestions, all handled in the next stage.
+
+## Stage 2 plan (base 6aa2711)
+Teaches: conditional edges (a router function picks the next node), pure routing rules, and generating the graph picture from code.
+Files: front_desk/{state,prompts,routing,graph,samples}.py, scripts/{triage_samples,export_graphs}.py, docs/agents/graphs/front-desk.md, tests/{fakes,test_routing}.py, agents/README.md.
+Tests: one per route; money and disputes never get a draft; exactly-at-threshold is trusted; threshold validated; invalid triage goes to clarify; empty writer reply is an error; stale mermaid picture fails a test; script stops cleanly on cap or network errors; production with_structured_output path exercised on a fake tool-calling chat model (stage 1 review MINOR 2).

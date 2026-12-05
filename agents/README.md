@@ -49,3 +49,14 @@ Live runs make real model calls and need API credits and a key in `.env`. See `.
 uv run python -m gigops_agents.scripts.hello          # dry run, free
 uv run python -m gigops_agents.scripts.hello --live   # one real call
 ```
+
+## Front desk (Project 1)
+
+```bash
+# Run the 10 sample messages through the graph and print each route.
+uv run python -m gigops_agents.scripts.triage_samples                          # offline, free
+uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    # real model
+
+# Regenerate the graph picture in docs/agents/graphs/ after changing the graph.
+uv run python -m gigops_agents.scripts.export_graphs
+```

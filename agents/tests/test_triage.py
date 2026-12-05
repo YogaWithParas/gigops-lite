@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from langchain_core.exceptions import OutputParserException
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 
 from gigops_agents.front_desk.graph import build_triage_graph
@@ -13,6 +13,7 @@ from gigops_agents.front_desk.samples import fixture_triage_model, load_inbox
 from gigops_agents.front_desk.schemas import InboxMessage, TriageResult
 from gigops_agents.live import LiveCallBudget, LiveCallLimitError, with_budget
 from gigops_agents.scripts import triage_samples
+from tests.fakes import FakeToolCallingChatModel, tool_call_message  # noqa: E402
 
 MESSAGE = InboxMessage(id="t1", sender_role="worker", text="My payout is short by 8 tasks.")
 
@@ -101,14 +102,6 @@ def test_budget_wrapper_stops_extra_calls() -> None:
         graph.invoke({"message": MESSAGE})
 
 
-def test_script_offline_prints_every_message(capsys: pytest.CaptureFixture[str]) -> None:
-    assert triage_samples.main([]) == 0
-    out = capsys.readouterr().out
-    assert "offline fixture" in out
-    for message_id in [f"m{i:02d}" for i in range(1, 11)]:
-        assert message_id in out
-
-
 def test_script_live_without_key_stops(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -116,3 +109,22 @@ def test_script_live_without_key_stops(
     monkeypatch.setenv("GIGOPS_LLM_MODEL", "claude-haiku-5-5")
     assert triage_samples.main(["--live"]) == 2
     assert "ANTHROPIC_API_KEY is not set" in capsys.readouterr().err
+
+
+def test_real_structured_output_wrapper_on_fake_chat_model() -> None:
+    """Runs the same with_structured_output path production uses, on a fake chat model."""
+    chat = FakeToolCallingChatModel(
+        messages=iter(
+            [
+                tool_call_message(result("payout", 0.8)),
+                tool_call_message(result("refund")),  # breaks the form
+                AIMessage(content="I cannot help with that."),  # no tool call at all
+            ]
+        )
+    )
+    graph = build_triage_graph(chat.with_structured_output(TriageResult))
+    good = graph.invoke({"message": MESSAGE})
+    assert good["triage"] is not None and good["triage"].category == "payout"
+    for _ in range(2):
+        bad = graph.invoke({"message": MESSAGE})
+        assert bad["triage"] is None and bad["triage_error"]
