@@ -33,7 +33,10 @@ beforeAll(async () => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(payload));
     };
-    if (req.url === "/runs" && req.method === "POST") return send(202, { run_id: "r1", total: 10 });
+    if (req.url === "/runs" && req.method === "POST") {
+      if (body.includes('"messages":[]')) return send(400, { detail: "a run needs 1 to 50 messages" });
+      return send(202, { run_id: "r1", total: 10 });
+    }
     if (req.url === "/runs/r1") return send(200, { run_id: "r1", cases: [], summary: { total: 0 } });
     if (req.url === "/runs/missing") return send(404, { detail: "run missing not found" });
     if (req.url === "/review-queue") return send(200, { cases: [{ case_id: "r1:m01" }] });
@@ -103,6 +106,12 @@ describe("AI front desk proxy", () => {
     const twice = await call(base, url, post({ decision: "reject", reviewer: "P" }));
     expect(twice.status).toBe(409);
     expect(twice.body.error.code).toBe("CASE_NOT_WAITING");
+  });
+
+  it("uses a neutral code for a bad run request", async () => {
+    const result = await call(base, "/ai/front-desk/runs", post({ messages: [] }));
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe("AGENTS_BAD_REQUEST");
   });
 
   it("rejects unsafe ids before calling the service", async () => {

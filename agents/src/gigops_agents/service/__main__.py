@@ -18,6 +18,9 @@ from gigops_agents.live import LiveCallBudget, with_budget
 from gigops_agents.service.app import create_app
 from gigops_agents.service.runs import RunManager
 
+# docs/agents/WORKFLOW.md: at most 200 live calls per session unless NEEDS_YOU.md says more.
+SESSION_CALL_LIMIT = 200
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -34,8 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     service_budget: LiveCallBudget | None = None
     if args.live:
-        if args.max_calls is None or args.max_calls < 1:
-            print("--live needs --max-calls N (total calls for this service)", file=sys.stderr)
+        if args.max_calls is None or not 1 <= args.max_calls <= SESSION_CALL_LIMIT:
+            print(
+                f"--live needs --max-calls N, between 1 and {SESSION_CALL_LIMIT} "
+                "(the per-session limit in docs/agents/WORKFLOW.md)",
+                file=sys.stderr,
+            )
             return 2
         service_budget = LiveCallBudget(args.max_calls)
 

@@ -113,6 +113,10 @@ class RunManager:
         with self.saver.lock, self.saver.conn as conn:
             conn.execute(RUNS_TABLE)
             conn.execute(CASE_ERRORS_TABLE)
+            # Databases made before the `stopped` column existed get it added in place.
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(service_runs)")}
+            if "stopped" not in columns:
+                conn.execute("ALTER TABLE service_runs ADD COLUMN stopped TEXT")
         # Resumes never call a model, so one graph built with the default models serves them.
         self.graph = self._graph(models_factory())
         self.events: dict[str, RunEvents] = {}

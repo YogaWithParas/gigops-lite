@@ -311,3 +311,31 @@ def test_run_done_is_sent_even_if_the_run_itself_fails(tmp_path: Path) -> None:
         assert client.get(f"/runs/{run_id}").json()["running"] is False
     finally:
         manager.close()
+
+
+def test_live_service_max_calls_is_limited_to_the_session_cap(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from gigops_agents.service.__main__ import main
+
+    assert main(["--live", "--max-calls", "201"]) == 2
+    assert "between 1 and 200" in capsys.readouterr().err
+
+
+def test_old_database_gets_the_stopped_column(tmp_path: Path) -> None:
+    import sqlite3
+
+    db = tmp_path / "cp.sqlite"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE service_runs (run_id TEXT PRIMARY KEY, created_at REAL NOT NULL, "
+        "source TEXT NOT NULL, messages TEXT NOT NULL)"
+    )
+    conn.commit()
+    conn.close()
+    manager = RunManager(fixture_models, "offline", db)
+    try:
+        run_id = manager.start_run(fixture_inbox()[:2], wait=True)
+        assert manager.get_run(run_id)["summary"]["total"] == 2
+    finally:
+        manager.close()

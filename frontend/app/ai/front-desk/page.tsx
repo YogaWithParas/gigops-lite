@@ -141,9 +141,12 @@ export default function AiFrontDeskPage() {
   const decide = useCallback(
     async (item: FrontDeskCase, decision: ReviewDecision, reviewer: string, editedReply?: string) => {
       if (mode === "live" && base) {
-        const decided = await resumeCase(base, runOf(item), item.message.id, decision, reviewer, editedReply)
-        if (runOf(item) === runId) upsert(decided)
-        await refreshQueue()
+        try {
+          const decided = await resumeCase(base, runOf(item), item.message.id, decision, reviewer, editedReply)
+          if (runOf(item) === runId) upsert(decided)
+        } finally {
+          await refreshQueue() // also clears a card someone else already decided
+        }
       } else {
         upsert(decideLocally(item, decision, reviewer, editedReply))
       }

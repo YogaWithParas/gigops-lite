@@ -335,3 +335,49 @@ Surprises worth remembering:
 3. `POST /audit` only accepts event types that start with `ai.`, checked by Zod in the API and again in the Python client.
 
 </details>
+
+## Stage 7: Serving the agent and showing it
+
+1. **The story.** A great support process is useless if it lives in one person's notebook. Stage 7 puts the front desk behind a counter: a service that takes work, a live board that shows progress, and a tray where a supervisor signs off cases, even after a lunch break (or a page reload).
+
+2. **The LangGraph idea.** A compiled graph is just a function, so serving it means wrapping it in an API. Each message runs as its own checkpointed thread, which is what makes "pause for a person, resume later" work over HTTP. Progress streams as server-sent events. Foundry gives you a hosted endpoint; here you build that endpoint and decide its rules (caps, ids, errors).
+
+3. **New terms.**
+   - **FastAPI**: a Python web framework; `TestClient` calls it in tests with no server.
+   - **Server-sent events (SSE)**: a one-way live stream from server to browser (`text/event-stream`), simpler than WebSockets.
+   - **Proxy**: the TypeScript API forwards `/ai/front-desk/*` to Python, so the browser talks to one backend.
+   - **Fixture mode**: a recorded run the page replays when no backend exists (Vercel).
+
+4. **How it works.**
+
+```mermaid
+flowchart LR
+    B[Browser /ai/front-desk] -->|POST runs, resume| A[TS API /ai/front-desk/*]
+    A --> F[FastAPI service]
+    F -->|thread per message| G[front desk graph]
+    G <--> C[(SQLite: checkpoints, runs, errors)]
+    F -. SSE events .-> A -. SSE .-> B
+    G -->|ai.* events| A
+    B -->|no backend| D[recorded demo JSON]
+```
+
+Lessons from the reviews: store anything the UI must show later (errors, "stopped because of the cap"), because live events vanish; cap spending for the whole service, not only per run; and load saved work (the review queue) on page load, or a reload loses it.
+
+5. **Where it lives.** `agents/src/gigops_agents/service/runs.py` (RunManager), `service/app.py` (routes), `api/src/routes/ai-front-desk.ts`, `frontend/app/ai/front-desk/page.tsx`, `frontend/lib/ai-front-desk.ts`, and `docs/agents/DEMO.md`.
+
+6. **Interview soundbite.** "I served my LangGraph agent with FastAPI: one checkpointed thread per message so cases can pause for human review across restarts, SSE for live progress through a TypeScript proxy, a service-wide spending cap, and a Next.js review queue with a recorded-demo fallback for static hosting."
+
+7. **Try it yourself.** Follow `docs/agents/DEMO.md` in offline mode. While a run streams, stop the Python service and watch what the page does; start it again and reload.
+
+8. **Check yourself.**
+   1. Why does the service run each message as its own thread instead of reusing the Stage 4 Send batch?
+   2. Why must a failed message's error be saved, not only sent as an event?
+   3. Why does the API, not the browser, talk to the Python service?
+
+<details><summary>Answers</summary>
+
+1. A Send branch cannot pause on its own and be resumed later; a checkpointed thread per message can.
+2. Events are only seen by whoever was watching; anyone who opens the run later rebuilds it from storage.
+3. One backend for the frontend, one place for validation and error codes, and the Python service never needs to be public.
+
+</details>

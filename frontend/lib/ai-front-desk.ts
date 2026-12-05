@@ -122,9 +122,18 @@ export function followRun(
     source.close()
     onDone()
   })
+  // EventSource reconnects by itself after a dropped connection, and the service replays
+  // the run's events, so only give up after several failures in a row.
+  let failures = 0
+  source.onopen = () => {
+    failures = 0
+  }
   source.onerror = () => {
-    source.close()
-    onDone()
+    failures += 1
+    if (source.readyState === EventSource.CLOSED || failures >= 5) {
+      source.close()
+      onDone()
+    }
   }
   return () => source.close()
 }

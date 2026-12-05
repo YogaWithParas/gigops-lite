@@ -11,11 +11,12 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const TIMEOUT_MS = 15_000;
 
 const ERROR_CODES: Record<number, string> = {
-  400: "INVALID_REVIEW_DECISION",
+  400: "AGENTS_BAD_REQUEST",
   404: "NOT_FOUND",
   409: "CASE_NOT_WAITING",
   422: "VALIDATION_ERROR",
 };
+const RESUME_ERROR_CODES: Record<number, string> = { ...ERROR_CODES, 400: "INVALID_REVIEW_DECISION" };
 
 function checkId(value: string, name: string) {
   if (!SAFE_ID.test(value)) {
@@ -32,7 +33,7 @@ async function callAgents(agentsUrl: string, path: string, init?: RequestInit): 
   }
 }
 
-async function relay(res: Response, upstream: globalThis.Response) {
+async function relay(res: Response, upstream: globalThis.Response, codes: Record<number, string> = ERROR_CODES) {
   let body: unknown = null;
   try {
     body = await upstream.json();
@@ -43,7 +44,7 @@ async function relay(res: Response, upstream: globalThis.Response) {
     const detail = (body as { detail?: unknown })?.detail;
     const message = typeof detail === "string" ? detail : "The AI front desk service rejected the request";
     const status = upstream.status >= 500 ? 502 : upstream.status;
-    throw new ApiError(status, ERROR_CODES[upstream.status] ?? "AGENTS_ERROR", message, typeof detail === "string" ? undefined : detail);
+    throw new ApiError(status, codes[upstream.status] ?? "AGENTS_ERROR", message, typeof detail === "string" ? undefined : detail);
   }
   res.status(upstream.status);
   return sendSuccess(res, body);
@@ -74,7 +75,7 @@ export function aiFrontDeskRouter(agentsUrl: string) {
       headers: json,
       body: JSON.stringify(req.body ?? {}),
     });
-    return relay(res, upstream);
+    return relay(res, upstream, RESUME_ERROR_CODES);
   });
 
   // Server-sent events: pass the stream straight through, without buffering.
