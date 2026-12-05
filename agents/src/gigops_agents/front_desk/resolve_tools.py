@@ -44,30 +44,44 @@ def successful_results(tool_results: Sequence[str]) -> list[Any]:
     return records
 
 
-def _strings(value: Any) -> list[str]:
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [s for item in value.values() for s in _strings(item)]
+# Only structured fields count as facts. Free text (such as an ai.* audit summary that
+# says "mentions TASK-9999, which no tool result confirmed") must never confirm an id.
+ID_FIELDS = frozenset({"id", "taskId", "jobId", "entityId", "assignedAgentId", "agentId"})
+# Record text a reply may quote word for word without it counting as the model's own words.
+QUOTABLE_FIELDS = frozenset({"title", "name"})
+
+
+def _field_values(value: Any, fields: frozenset[str]) -> list[str]:
     if isinstance(value, list):
-        return [s for item in value for s in _strings(item)]
-    return []
+        return [v for item in value for v in _field_values(item, fields)]
+    if not isinstance(value, dict):
+        return []
+    if str(value.get("eventType", "")).startswith("ai."):
+        return []  # our own audit events are not facts about GigOps records
+    found = [str(v) for k, v in value.items() if k in fields and isinstance(v, str)]
+    nested = [v for item in value.values() for v in _field_values(item, fields)]
+    return found + nested
 
 
 def unsupported_ids(draft: str, message_text: str, tool_results: Sequence[str]) -> list[str]:
     """GigOps ids in the draft that neither the sender nor a successful lookup mentioned."""
     known = set(ID_PATTERN.findall(message_text))
     for record in successful_results(tool_results):
-        for text in _strings(record):
+        for text in _field_values(record, ID_FIELDS):
             known.update(ID_PATTERN.findall(text))
     return sorted(set(ID_PATTERN.findall(draft)) - known)
 
 
 def check_tool_draft(draft: str, tool_results: Sequence[str]) -> list[str]:
-    """check_draft, but text quoted from a record (such as a task titled "...refund
-    request") is not treated as the model promising money."""
+    """check_draft, but a record's title or name quoted word for word (such as a task
+    titled "...refund request") is not treated as the model promising money."""
     own_words = draft
-    quoted = {s for r in successful_results(tool_results) for s in _strings(r) if len(s) >= 8}
+    quoted = {
+        s
+        for r in successful_results(tool_results)
+        for s in _field_values(r, QUOTABLE_FIELDS)
+        if len(s) >= 8
+    }
     for text in sorted(quoted, key=len, reverse=True):
         own_words = own_words.replace(text, "")
     warnings = [w for w in check_draft(own_words) if not w.startswith("too long")]

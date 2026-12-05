@@ -286,3 +286,52 @@ Two surprises worth remembering:
 3. LangGraph replays stored resume answers, so a raised error would repeat on every later resume and the case could never be fixed.
 
 </details>
+
+## Stage 6: Tools, or letting the AI look things up
+
+1. **The story.** A support agent answering "TASK-2001 is missing from my queue" should open the task system and check, not answer from memory. They may only tell the worker what the screen shows, and if the system is down they say "we'll check", never a guess. Stage 6 gives the AI that screen, and a rule that it can open at most 4 records per message.
+
+2. **The LangGraph idea.** Tool calling is a loop. The model answers with an AIMessage holding `tool_calls` instead of text. A `ToolNode` runs those tools and adds `ToolMessage` results. The model is asked again with the results, until it writes text. Foundry's "tools" on an agent do the same, but here you see and control every turn, including the cap.
+
+3. **New terms.**
+   - **Tool**: a Python function with a docstring the model reads to decide when to call it (`@tool`).
+   - **bind_tools**: tells the model which tools exist.
+   - **ToolNode**: the prebuilt LangGraph node that runs requested tools.
+   - **add_messages**: the reducer for chat history; it appends, and replaces a message with the same id.
+   - **System of record**: the API owns the data; the agent reads it and writes only `ai.*` audit events.
+
+4. **How it works.**
+
+```mermaid
+flowchart LR
+    T[triage] --> R[resolve]
+    R -->|tool_calls| TN[tools: ToolNode, max 4 calls]
+    TN --> R
+    R -->|text, ids all confirmed| E([END])
+    R -->|unconfirmed id or rule break| RR[request_review: ai.review.requested]
+    RR --> H[needs_human pauses] --> D[record_decision: ai.review.decided] --> E
+```
+
+Surprises worth remembering:
+   - At the cap, the model without tools cannot be sent the old tool calls (Anthropic rejects that), so the results are passed as plain text.
+   - Audit events live in their own nodes before and after the pause, because `needs_human` re-runs on resume and would write twice.
+   - The "only quote facts from tools" rule is checked in code: ids come only from structured fields of real records, never from free text or our own audit notes.
+
+5. **Where it lives.** `api/src/routes/audit.ts` and `api/tests/ai-routes.test.ts`; then `agents/src/gigops_agents/gigops_api.py`, `front_desk/tools.py`, `front_desk/resolve_tools.py`, `tests/test_tools.py`. Picture: `docs/agents/graphs/front-desk-tools.md`.
+
+6. **Interview soundbite.** "My LangGraph agent grounds replies with tool calls to our TypeScript API through a capped ToolNode loop. Any id the reply mentions must come from a structured tool result or a person reviews it, API outages degrade to 'we'll check', and every AI decision is written as an ai.* audit event that the API validates with Zod."
+
+7. **Try it yourself.** In `tests/test_tools.py`, change `test_reply_quotes_only_facts_from_tool_results` so the final reply mentions `TASK-3003`. Predict which route it takes, then run `uv run pytest tests/test_tools.py -k quotes`.
+
+8. **Check yourself.**
+   1. Why does every tool call need a ToolMessage answer, even the skipped ones?
+   2. Why is `ai.review.requested` written in its own node rather than inside `needs_human`?
+   3. Why can't the agent write a `payout.queued` audit event?
+
+<details><summary>Answers</summary>
+
+1. Providers reject a conversation where a tool call has no result.
+2. `needs_human` re-runs from the top when resumed, so the event would be written twice.
+3. `POST /audit` only accepts event types that start with `ai.`, checked by Zod in the API and again in the Python client.
+
+</details>

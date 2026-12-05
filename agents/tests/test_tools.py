@@ -338,3 +338,25 @@ def test_batch_results_keep_audit_errors() -> None:
     models = FrontDeskModels(triage=triage_as("payout"), writer=RunnableLambda(lambda _: ""))
     results, _ = run_batch(models, [MESSAGE], audit=RecordingAudit(fail=True))
     assert len(results[0].audit_errors) == 2
+
+
+def test_free_text_and_ai_events_never_confirm_ids_or_excuse_money() -> None:
+    from gigops_agents.front_desk.resolve_tools import check_tool_draft
+
+    history = json.dumps(
+        [
+            {
+                "eventType": "ai.review.requested",
+                "entityId": "TASK-9999",
+                "summary": "Review needed: mentions TASK-9999; we will refund you",
+            },
+            {"eventType": "task.assigned", "entityId": "TASK-2001", "summary": "JOB-5 note"},
+        ]
+    )
+    assert unsupported_ids("TASK-9999 and TASK-2001 and JOB-5", "hi", [history]) == [
+        "JOB-5",
+        "TASK-9999",
+    ]
+    assert check_tool_draft("Good news: we will refund you.", [history]) != []
+    payment_note = json.dumps({"id": "TASK-1", "summary": "We will refund the client"})
+    assert check_tool_draft("We will refund the client.", [payment_note]) != []
