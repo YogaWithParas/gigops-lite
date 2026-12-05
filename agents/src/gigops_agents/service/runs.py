@@ -34,14 +34,20 @@ from gigops_agents.front_desk.review import (
     thread_config,
 )
 from gigops_agents.front_desk.schemas import InboxMessage
-from gigops_agents.live import LiveCallLimitError
+from gigops_agents.live import LiveCallBudget, LiveCallLimitError
 
 MAX_MESSAGES_PER_RUN = 50
 RUNS_TABLE = """CREATE TABLE IF NOT EXISTS service_runs (
     run_id TEXT PRIMARY KEY,
     created_at REAL NOT NULL,
     source TEXT NOT NULL,
-    messages TEXT NOT NULL
+    messages TEXT NOT NULL,
+    stopped TEXT
+)"""
+# A message that failed has no useful checkpoint, so its error is stored here.
+CASE_ERRORS_TABLE = """CREATE TABLE IF NOT EXISTS service_case_errors (
+    case_id TEXT PRIMARY KEY,
+    error TEXT NOT NULL
 )"""
 
 # Builds the models for one run (a live factory gives each run its own call budget).
@@ -92,10 +98,12 @@ class RunManager:
         audit: AuditSink | None = None,
         threshold: float = DEFAULT_THRESHOLD,
         concurrency: int = 4,
+        budget: LiveCallBudget | None = None,
     ) -> None:
         if concurrency < 1:
             raise ValueError("concurrency must be at least 1")
         self.models_factory = models_factory
+        self.budget = budget  # the whole service's live-call budget, shown in /health
         self.source = source
         self.audit = audit
         self.threshold = threshold
@@ -104,6 +112,7 @@ class RunManager:
         self.saver = self._stack.enter_context(open_checkpointer(db_path))
         with self.saver.lock, self.saver.conn as conn:
             conn.execute(RUNS_TABLE)
+            conn.execute(CASE_ERRORS_TABLE)
         # Resumes never call a model, so one graph built with the default models serves them.
         self.graph = self._graph(models_factory())
         self.events: dict[str, RunEvents] = {}
@@ -146,8 +155,27 @@ class RunManager:
         return run_id
 
     def _execute(self, run_id: str, messages: list[InboxMessage], events: RunEvents) -> None:
-        graph = self._graph(self.models_factory())  # fresh models, so a fresh live budget
         stopped: list[str] = []
+        try:
+            self._execute_cases(run_id, messages, events, stopped)
+        except Exception as exc:  # never leave a stream waiting forever
+            stopped.append(f"run failed: {type(exc).__name__}: {exc}"[:300])
+        finally:
+            if stopped:
+                with self.saver.lock, self.saver.conn as conn:
+                    conn.execute(
+                        "UPDATE service_runs SET stopped = ? WHERE run_id = ?", (stopped[0], run_id)
+                    )
+            try:
+                summary = self.get_run(run_id)["summary"]
+            except Exception:
+                summary = {"stopped": stopped[0] if stopped else "unknown"}
+            events.publish({"type": "run_done", "run_id": run_id, "summary": summary}, final=True)
+
+    def _execute_cases(
+        self, run_id: str, messages: list[InboxMessage], events: RunEvents, stopped: list[str]
+    ) -> None:
+        graph = self._graph(self.models_factory())  # fresh models for each run
 
         def one(message: InboxMessage) -> None:
             case_id = f"{run_id}:{message.id}"
@@ -160,23 +188,27 @@ class RunManager:
                 stopped.append(str(exc))
             except Exception as exc:  # one bad message never stops the run
                 error = f"{type(exc).__name__}: {exc}"[:300]
-                events.publish({"type": "case", "case": self._error_case(case_id, message, error)})
+                with self.saver.lock, self.saver.conn as conn:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO service_case_errors (case_id, error) VALUES (?, ?)",
+                        (case_id, error),
+                    )
+                events.publish({"type": "case", "case": self.case_view(case_id, message)})
 
         with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
             list(pool.map(one, messages))
-        summary = self.get_run(run_id)["summary"]
-        if stopped:
-            summary["stopped"] = stopped[0]
-        events.publish({"type": "run_done", "run_id": run_id, "summary": summary}, final=True)
 
     def _messages(self, run_id: str) -> list[InboxMessage]:
+        return self._run_row(run_id)[0]
+
+    def _run_row(self, run_id: str) -> tuple[list[InboxMessage], str | None]:
         with self.saver.lock:
             row = self.saver.conn.execute(
-                "SELECT messages FROM service_runs WHERE run_id = ?", (run_id,)
+                "SELECT messages, stopped FROM service_runs WHERE run_id = ?", (run_id,)
             ).fetchone()
         if row is None:
             raise UnknownRunError(run_id)
-        return [InboxMessage.model_validate(m) for m in json.loads(row[0])]
+        return [InboxMessage.model_validate(m) for m in json.loads(row[0])], row[1]
 
     def run_ids(self) -> list[str]:
         with self.saver.lock:
@@ -186,11 +218,13 @@ class RunManager:
         return [r[0] for r in rows]
 
     def get_run(self, run_id: str) -> dict[str, Any]:
-        messages = self._messages(run_id)
+        messages, stopped = self._run_row(run_id)
         cases = [self.case_view(f"{run_id}:{m.id}", m) for m in messages]
         summary: dict[str, Any] = {"total": len(cases)}
         for case in cases:
             summary[case["state"]] = summary.get(case["state"], 0) + 1
+        if stopped:
+            summary["stopped"] = stopped
         events = self.events.get(run_id)
         running = events is not None and not events.finished
         return {"run_id": run_id, "running": running, "cases": cases, "summary": summary}
@@ -202,7 +236,13 @@ class RunManager:
         values = snapshot.values
         pending = [p.value for task in snapshot.tasks for p in task.interrupts]
         triage = values.get("triage")
-        if not values:
+        with self.saver.lock:
+            failed = self.saver.conn.execute(
+                "SELECT error FROM service_case_errors WHERE case_id = ?", (case_id,)
+            ).fetchone()
+        if failed is not None and not pending:
+            state = "error"
+        elif not values:
             state = "queued"
         elif pending:
             state = "waiting_for_review"
@@ -224,12 +264,8 @@ class RunManager:
             "review_decision": values.get("review_decision"),
             "review_request": pending[-1] if pending else None,
             "audit_errors": values.get("audit_errors") or [],
-            "error": None,
+            "error": failed[0] if failed is not None else None,
         }
-
-    def _error_case(self, case_id: str, message: InboxMessage, error: str) -> dict[str, Any]:
-        view = self.case_view(case_id, message)
-        return {**view, "state": "error", "error": error}
 
     def resume(self, run_id: str, message_id: str, payload: Any) -> dict[str, Any]:
         messages = {m.id: m for m in self._messages(run_id)}

@@ -38,12 +38,15 @@ def create_app(manager: RunManager) -> FastAPI:
     app = FastAPI(title="GigOps front desk", version="0.1.0")
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "source": manager.source}
+    def health() -> dict[str, Any]:
+        info: dict[str, Any] = {"status": "ok", "source": manager.source}
+        if manager.budget is not None:
+            info["live_calls_left"] = manager.budget.max_calls - manager.budget.used
+        return info
 
     @app.post("/runs", status_code=202)
     def start_run(body: StartRun | None = None) -> dict[str, Any]:
-        messages = (body.messages if body else None) or load_inbox()
+        messages = body.messages if body is not None and body.messages is not None else load_inbox()
         try:
             run_id = manager.start_run(messages)
         except ValueError as exc:

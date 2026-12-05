@@ -218,3 +218,96 @@ def test_demo_fixture_is_up_to_date() -> None:
     )
     demo = json.loads(export_demo.render())
     assert demo["summary"]["waiting_for_review"] == 4 and len(demo["cases"]) == 10
+
+
+def test_failed_message_stays_an_error_after_the_run(tmp_path: Path) -> None:
+    def triage(prompt: Any) -> Any:
+        if "boom" in str(prompt[-1].content):
+            raise ConnectionError("provider timed out")
+        return {"summary": "s", "category": "general", "confidence": 0.9, "reason": "r"}
+
+    def factory() -> FrontDeskModels:
+        return FrontDeskModels(
+            triage=RunnableLambda(triage), writer=RunnableLambda(lambda _: "Here is how.")
+        )
+
+    manager = RunManager(factory, "test", tmp_path / "cp.sqlite")
+    try:
+        client = TestClient(create_app(manager))
+        body = {
+            "messages": [
+                {"id": "a", "sender_role": "client", "text": "fine"},
+                {"id": "b", "sender_role": "client", "text": "boom"},
+            ]
+        }
+        run_id = client.post("/runs", json=body).json()["run_id"]
+        done = read_events(client, run_id)[-1]
+        assert done["summary"] == {"total": 2, "drafted": 1, "error": 1}
+        run = client.get(f"/runs/{run_id}").json()
+        assert run["summary"] == {"total": 2, "drafted": 1, "error": 1}
+        b = next(c for c in run["cases"] if c["message"]["id"] == "b")
+        assert b["state"] == "error" and "ConnectionError" in b["error"]
+    finally:
+        manager.close()
+
+
+def test_a_service_wide_budget_stops_later_runs(tmp_path: Path) -> None:
+    total = LiveCallBudget(3)
+    triage = RunnableLambda(
+        lambda _: {"summary": "s", "category": "payout", "confidence": 0.9, "reason": "r"}
+    )
+
+    def factory() -> FrontDeskModels:
+        return FrontDeskModels(triage=with_budget(triage, total), writer=RunnableLambda(str))
+
+    manager = RunManager(factory, "test", tmp_path / "cp.sqlite", concurrency=1, budget=total)
+    try:
+        client = TestClient(create_app(manager))
+        body = {
+            "messages": [{"id": f"p{i}", "sender_role": "worker", "text": "x"} for i in range(2)]
+        }
+        first = client.post("/runs", json=body).json()["run_id"]
+        assert "stopped" not in read_events(client, first)[-1]["summary"]
+        assert client.get("/health").json()["live_calls_left"] == 1
+        second = client.post("/runs", json=body).json()["run_id"]
+        assert "cap reached" in read_events(client, second)[-1]["summary"]["stopped"]
+        assert "cap reached" in client.get(f"/runs/{second}").json()["summary"]["stopped"]
+        assert client.get("/health").json()["live_calls_left"] == 0
+    finally:
+        manager.close()
+
+
+def test_live_service_needs_max_calls(capsys: pytest.CaptureFixture[str]) -> None:
+    from gigops_agents.service.__main__ import main
+
+    assert main(["--live"]) == 2
+    assert "--max-calls" in capsys.readouterr().err
+
+
+def test_empty_message_list_is_rejected_not_replaced(client: TestClient) -> None:
+    assert client.post("/runs", json={"messages": []}).status_code == 400
+
+
+def test_message_ids_must_be_url_safe(client: TestClient) -> None:
+    bad = {"messages": [{"id": "m.1", "sender_role": "client", "text": "x"}]}
+    assert client.post("/runs", json=bad).status_code == 422
+
+
+def test_run_done_is_sent_even_if_the_run_itself_fails(tmp_path: Path) -> None:
+    calls = {"n": 0}
+
+    def factory() -> FrontDeskModels:
+        calls["n"] += 1
+        if calls["n"] > 1:  # the first call builds the resume graph; the run's call fails
+            raise RuntimeError("could not build models")
+        return fixture_models()
+
+    manager = RunManager(factory, "test", tmp_path / "cp.sqlite")
+    try:
+        client = TestClient(create_app(manager))
+        run_id = client.post("/runs").json()["run_id"]
+        done = read_events(client, run_id)[-1]
+        assert done["type"] == "run_done" and "could not build models" in done["summary"]["stopped"]
+        assert client.get(f"/runs/{run_id}").json()["running"] is False
+    finally:
+        manager.close()

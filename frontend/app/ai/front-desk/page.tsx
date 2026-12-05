@@ -15,8 +15,10 @@ import {
   decideLocally,
   findLiveService,
   followRun,
+  getReviewQueue,
   getRun,
   resumeCase,
+  runOf,
   startRun,
 } from "@/lib/ai-front-desk"
 
@@ -58,14 +60,25 @@ export default function AiFrontDeskPage() {
   const [cases, setCases] = useState<FrontDeskCase[]>([])
   const [running, setRunning] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [stopped, setStopped] = useState<string | null>(null)
+  // Live mode: the saved review queue from every run, so a reload never loses a case.
+  const [savedQueue, setSavedQueue] = useState<FrontDeskCase[]>([])
   const stopRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    findLiveService().then((found) => {
+    findLiveService().then(async (found) => {
       if (cancelled) return
       setBase(found)
       setMode(found ? "live" : "demo")
+      if (found) {
+        try {
+          const queue = await getReviewQueue(found)
+          if (!cancelled) setSavedQueue(queue)
+        } catch (error) {
+          if (!cancelled) setProblem(error instanceof Error ? error.message : "Could not load the review queue")
+        }
+      }
     })
     return () => {
       cancelled = true
@@ -81,9 +94,19 @@ export default function AiFrontDeskPage() {
     })
   }, [])
 
+  const refreshQueue = useCallback(async () => {
+    if (mode !== "live" || !base) return
+    try {
+      setSavedQueue(await getReviewQueue(base))
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not load the review queue")
+    }
+  }, [base, mode])
+
   const run = useCallback(async () => {
     stopRef.current?.()
     setProblem(null)
+    setStopped(null)
     setCases([])
     setRunning(true)
     if (mode === "live" && base) {
@@ -91,8 +114,16 @@ export default function AiFrontDeskPage() {
         const id = await startRun(base)
         setRunId(id)
         stopRef.current = followRun(base, id, upsert, async () => {
-          setRunning(false)
-          setCases((await getRun(base, id)).cases)
+          try {
+            const final = await getRun(base, id)
+            setCases(final.cases)
+            if (typeof final.summary.stopped === "string") setStopped(final.summary.stopped)
+          } catch (error) {
+            setProblem(error instanceof Error ? error.message : "Lost the connection to the run")
+          } finally {
+            setRunning(false)
+            await refreshQueue()
+          }
         })
       } catch (error) {
         setRunning(false)
@@ -105,20 +136,30 @@ export default function AiFrontDeskPage() {
     const timers = DEMO_RUN.cases.map((item, index) => setTimeout(() => upsert(item), 250 * (index + 1)))
     const done = setTimeout(() => setRunning(false), 250 * (DEMO_RUN.cases.length + 1))
     stopRef.current = () => [...timers, done].forEach(clearTimeout)
-  }, [base, mode, upsert])
+  }, [base, mode, refreshQueue, upsert])
 
   const decide = useCallback(
     async (item: FrontDeskCase, decision: ReviewDecision, reviewer: string, editedReply?: string) => {
-      if (mode === "live" && base && runId) {
-        upsert(await resumeCase(base, runId, item.message.id, decision, reviewer, editedReply))
+      if (mode === "live" && base) {
+        const decided = await resumeCase(base, runOf(item), item.message.id, decision, reviewer, editedReply)
+        if (runOf(item) === runId) upsert(decided)
+        await refreshQueue()
       } else {
         upsert(decideLocally(item, decision, reviewer, editedReply))
       }
     },
-    [base, mode, runId, upsert],
+    [base, mode, refreshQueue, runId, upsert],
   )
 
-  const queue = useMemo(() => cases.filter((c) => c.state === "waiting_for_review"), [cases])
+  const queue = useMemo(() => {
+    if (mode === "live") {
+      // The saved queue, plus cases from the current run that paused since it was loaded.
+      const fresh = cases.filter((c) => c.state === "waiting_for_review" && !savedQueue.some((s) => s.case_id === c.case_id))
+      const decided = new Set(cases.filter((c) => c.state !== "waiting_for_review").map((c) => c.case_id))
+      return [...savedQueue.filter((s) => !decided.has(s.case_id)), ...fresh]
+    }
+    return cases.filter((c) => c.state === "waiting_for_review")
+  }, [cases, mode, savedQueue])
   const counts = useMemo(() => {
     const result: Partial<Record<CaseState, number>> = {}
     for (const c of cases) result[c.state] = (result[c.state] ?? 0) + 1
@@ -141,6 +182,11 @@ export default function AiFrontDeskPage() {
         <p className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           Demo mode: the AI service is not running here, so this page replays a recorded run made with the offline examples (not model output).
           Review decisions are kept in this page only.
+        </p>
+      )}
+      {stopped && (
+        <p className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          The run stopped early: {stopped}. Messages still marked Queued were not processed.
         </p>
       )}
       {problem && <p className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{problem}</p>}

@@ -62,7 +62,7 @@ uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    #
 # Stage 7: the web service (FastAPI + server-sent events). The api/ proxies to it under
 # /ai/front-desk/ and the web page at /ai/front-desk uses it. See ../docs/agents/DEMO.md.
 uv run python -m gigops_agents.service                 # offline, free, port 8000
-uv run python -m gigops_agents.service --live          # real model, capped per run
+uv run python -m gigops_agents.service --live --max-calls 40   # real model, 40 calls max
 uv run python -m gigops_agents.scripts.export_demo     # re-record the page's demo run
 
 # Stage 6: replies can look up tasks and workers in the GigOps API and write ai.* audit

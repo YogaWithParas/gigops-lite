@@ -33,6 +33,7 @@ export interface ReviewRequest {
 
 export interface FrontDeskCase {
   case_id: string
+  run_id?: string // set on review queue items, which can come from any run
   message: InboxMessage
   state: CaseState
   route: string | null
@@ -96,6 +97,17 @@ export async function startRun(base: string): Promise<string> {
 
 export async function getRun(base: string, runId: string): Promise<FrontDeskRun> {
   return unwrap<FrontDeskRun>(await fetch(`${base}/ai/front-desk/runs/${runId}`, { cache: "no-store" }))
+}
+
+/** Every case waiting for a person, from any run (they are saved, so they outlive the tab). */
+export async function getReviewQueue(base: string): Promise<FrontDeskCase[]> {
+  const response = await fetch(`${base}/ai/front-desk/review-queue`, { cache: "no-store" })
+  return (await unwrap<{ cases: FrontDeskCase[] }>(response)).cases
+}
+
+/** The run a case belongs to: case ids are "<run_id>:<message_id>". */
+export function runOf(item: FrontDeskCase): string {
+  return item.run_id ?? item.case_id.split(":")[0]
 }
 
 export function followRun(

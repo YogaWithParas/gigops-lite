@@ -15,7 +15,8 @@ class InboxMessage(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(min_length=1)
+    # Safe in URLs (the API proxy and the review page put ids in paths).
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     sender_role: SenderRole
     text: str = Field(min_length=1)
 

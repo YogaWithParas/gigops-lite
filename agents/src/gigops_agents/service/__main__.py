@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from typing import Any
 
 import uvicorn
 
@@ -21,9 +22,22 @@ from gigops_agents.service.runs import RunManager
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="real model; costs money")
+    parser.add_argument(
+        "--max-calls",
+        type=int,
+        default=None,
+        help="required with --live: total real model calls this service may make before it "
+        "refuses (shared by every run; each run is also capped by GIGOPS_MAX_LIVE_CALLS)",
+    )
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-audit", action="store_true", help="do not write ai.* events")
     args = parser.parse_args(argv)
+    service_budget: LiveCallBudget | None = None
+    if args.live:
+        if args.max_calls is None or args.max_calls < 1:
+            print("--live needs --max-calls N (total calls for this service)", file=sys.stderr)
+            return 2
+        service_budget = LiveCallBudget(args.max_calls)
 
     load_env_file()
     try:
@@ -42,13 +56,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Config problem: {exc}", file=sys.stderr)
             return 2
 
+        assert service_budget is not None
+        total = service_budget
+
         def factory() -> FrontDeskModels:
-            budget = LiveCallBudget(settings.max_live_calls)  # a fresh cap for every run
+            per_run = LiveCallBudget(settings.max_live_calls)
+
+            def capped(model: Any) -> Any:
+                # Each call takes from this run's cap and from the service's total.
+                return with_budget(with_budget(model, total), per_run)
+
             return FrontDeskModels(
-                triage=with_budget(live.triage, budget),
-                writer=with_budget(live.writer, budget),
+                triage=capped(live.triage),
+                writer=capped(live.writer),
                 tools=live.tools,
-                tool_writer=with_budget(live.tool_writer, budget) if live.tool_writer else None,
+                tool_writer=capped(live.tool_writer) if live.tool_writer else None,
             )
 
         source = f"live: {settings.provider}:{settings.model}"
@@ -65,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         audit=audit,
         threshold=settings.confidence_threshold,
         concurrency=settings.batch_concurrency,
+        budget=service_budget,
     )
     try:
         uvicorn.run(create_app(manager), host="127.0.0.1", port=args.port)
