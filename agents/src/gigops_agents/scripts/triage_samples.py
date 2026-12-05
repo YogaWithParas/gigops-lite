@@ -7,6 +7,7 @@ uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20 # re
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from gigops_agents.config import ConfigError, load_env_file, read_settings
@@ -52,6 +53,14 @@ def main(argv: list[str] | None = None) -> int:
         threshold = settings.confidence_threshold
         source = f"live: {settings.provider}:{settings.model}"
     else:
+        load_env_file()
+        try:  # offline runs still honour GIGOPS_CONFIDENCE_THRESHOLD when it is set
+            threshold = read_settings(
+                {**os.environ, "GIGOPS_LLM_MODEL": "offline"}
+            ).confidence_threshold
+        except ConfigError as exc:
+            print(f"Config problem: {exc}", file=sys.stderr)
+            return 2
         models = FrontDeskModels(triage=fixture_triage_model(), writer=fixture_writer_model())
         source = "offline fixture (hand-written examples, not model output)"
 

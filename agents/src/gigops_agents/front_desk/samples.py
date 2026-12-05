@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableLambda
 
 from gigops_agents.config import AGENTS_DIR
+from gigops_agents.front_desk.prompts import CLARIFY_SYSTEM_PROMPT
 from gigops_agents.front_desk.routing import WriterModel
 from gigops_agents.front_desk.schemas import InboxMessage
 from gigops_agents.front_desk.triage import TriageModel
@@ -43,7 +44,7 @@ def fixture_writer_model() -> WriterModel:
     """An offline stand-in for the writer: returns a labelled placeholder, never real advice."""
 
     def answer(prompt: list[BaseMessage]) -> AIMessage:
-        kind = "question" if "ONE short, friendly question" in str(prompt[0].content) else "reply"
+        kind = "question" if prompt[0].content == CLARIFY_SYSTEM_PROMPT else "reply"
         return AIMessage(content=f"[offline example {kind}: run with --live for a real draft]")
 
     return RunnableLambda(answer)

@@ -1,12 +1,13 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 2 (routing), in progress
+Current stage: 3 (evals), in progress
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
 | Harness | DONE | 5c78bf3 | n/a (setup only) | Spec, workflow, progress, needs-you, learning log, blind reviewer and tutor agents, stop gate hook, settings and ignore rules (commit e080db9). |
 | 0 (Python service setup) | DONE (live run pending) | e080db9 | 2 (round 1: CHANGES REQUIRED, 1 MAJOR + 4 MINOR; round 2: PASS, 3 MINOR fixed after) | uv project with pinned versions and lock file; settings from agents/.env with clear errors; live-call budget; dry-run-by-default hello script; 16 offline tests that strip every key. Round 1 caught that the pending live run was not logged and that the call cap setting was never enforced. |
+| 2 (routing) | DONE (live run pending) | 6aa2711 | 1 (PASS, 5 MINOR fixed after) | Router after triage: low confidence or invalid answers go to clarify, payout and QA disputes go to a person with no draft, task and general questions get a drafted reply that is double-checked for length and money promises. Graph picture generated from code. 53 tests. |
 | 1 (triage node) | DONE (live run pending) | 5b26faf | 1 (PASS, 4 MINOR fixed in stage 2) | One-node StateGraph that fills in a TriageResult form with structured output; every answer re-validated; broken answers marked invalid instead of crashing; 10 sample messages; offline fixture table. 34 tests. |
 
 ## Live model usage
@@ -37,3 +38,8 @@ Tests: each category passes through; seven kinds of broken output are caught and
 Teaches: conditional edges (a router function picks the next node), pure routing rules, and generating the graph picture from code.
 Files: front_desk/{state,prompts,routing,graph,samples}.py, scripts/{triage_samples,export_graphs}.py, docs/agents/graphs/front-desk.md, tests/{fakes,test_routing}.py, agents/README.md.
 Tests: one per route; money and disputes never get a draft; exactly-at-threshold is trusted; threshold validated; invalid triage goes to clarify; empty writer reply is an error; stale mermaid picture fails a test; script stops cleanly on cap or network errors; production with_structured_output path exercised on a fake tool-calling chat model (stage 1 review MINOR 2).
+
+### Stage 2 status for Prateek (plain English)
+1. Each message now goes one of three ways: ask for more detail, hand to a person (anything about money or disputes), or draft a reply.
+2. Drafts are double-checked in code for length and money promises, because a model can ignore its instructions.
+3. The blind review passed first time; its five small suggestions are all fixed.

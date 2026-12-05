@@ -98,12 +98,33 @@ def test_choose_route_is_pure() -> None:
     assert choose_route({"message": MESSAGE, "triage": None}, 0.0) == "clarify"
 
 
-def test_empty_writer_reply_is_an_error() -> None:
+@pytest.mark.parametrize(("category", "confidence"), [("general", 0.9), ("general", 0.2)])
+def test_empty_writer_text_goes_to_a_person(category: str, confidence: float) -> None:
     models = FrontDeskModels(
-        triage=triage_stub("general"), writer=RunnableLambda(lambda _: AIMessage(content="  "))
+        triage=triage_stub(category, confidence),
+        writer=RunnableLambda(lambda _: AIMessage(content="  ")),
     )
-    with pytest.raises(ValueError, match="empty reply"):
-        build_front_desk_graph(models).invoke({"message": MESSAGE})
+    state = build_front_desk_graph(models).invoke({"message": MESSAGE})
+    assert state["route"] == "needs_human"
+    assert state["status"] == "escalated"
+    assert "empty" in state["draft_error"]
+
+
+def test_rule_breaking_draft_is_flagged() -> None:
+    long_reply = "One. Two. Three. Four. Five. We will issue a refund today."
+    models = FrontDeskModels(
+        triage=triage_stub("general"),
+        writer=RunnableLambda(lambda _: AIMessage(content=long_reply)),
+    )
+    state = build_front_desk_graph(models).invoke({"message": MESSAGE})
+    assert state["route"] == "resolve"
+    assert any("too long" in w for w in state["draft_warnings"])
+    assert any("refund" in w for w in state["draft_warnings"])
+
+
+def test_good_draft_has_no_warnings() -> None:
+    state, _ = run("general")
+    assert state["draft_warnings"] == []
 
 
 def test_resolve_prompt_forbids_money_promises() -> None:
@@ -151,3 +172,14 @@ def test_script_stops_cleanly_on_network_error(
     monkeypatch.setattr(triage_samples, "fixture_triage_model", lambda: RunnableLambda(down))
     assert triage_samples.main([]) == 4
     assert "ConnectionError: provider unreachable" in capsys.readouterr().err
+
+
+def test_offline_script_honours_threshold_setting(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(triage_samples, "load_env_file", lambda: None)
+    monkeypatch.setenv("GIGOPS_CONFIDENCE_THRESHOLD", "0.95")
+    assert triage_samples.main([]) == 0
+    out = capsys.readouterr().out
+    assert "Confidence threshold: 0.95" in out
+    assert "resolve" not in out.split("output", 1)[1]

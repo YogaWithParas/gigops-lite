@@ -13,7 +13,7 @@ from gigops_agents.front_desk.samples import fixture_triage_model, load_inbox
 from gigops_agents.front_desk.schemas import InboxMessage, TriageResult
 from gigops_agents.live import LiveCallBudget, LiveCallLimitError, with_budget
 from gigops_agents.scripts import triage_samples
-from tests.fakes import FakeToolCallingChatModel, tool_call_message  # noqa: E402
+from tests.fakes import FakeToolCallingChatModel, tool_call_message
 
 MESSAGE = InboxMessage(id="t1", sender_role="worker", text="My payout is short by 8 tasks.")
 

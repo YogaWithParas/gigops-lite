@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
@@ -31,12 +32,29 @@ def choose_route(state: FrontDeskState, threshold: float) -> Route:
     return "resolve"
 
 
+MAX_SENTENCES = 4
+MONEY_PROMISE = re.compile(
+    r"\b(refund(ed)?|reimburs\w*|we will pay|will be paid|you will receive|compensat\w*|"
+    r"credit(ed)? (to )?your)\b",
+    re.IGNORECASE,
+)
+
+
 def _text(reply: Any) -> str:
     text = reply.text if hasattr(reply, "text") else str(reply)
-    cleaned = str(text).strip()
-    if not cleaned:
-        raise ValueError("writer model returned an empty reply")
-    return cleaned
+    return str(text).strip()
+
+
+def check_draft(draft: str) -> list[str]:
+    """The prompt asks for these rules; this double-checks them, since models can ignore it."""
+    warnings: list[str] = []
+    sentences = [part for part in re.split(r"(?<=[.!?])\s+", draft) if part.strip()]
+    if len(sentences) > MAX_SENTENCES:
+        warnings.append(f"too long: {len(sentences)} sentences (limit {MAX_SENTENCES})")
+    match = MONEY_PROMISE.search(draft)
+    if match:
+        warnings.append(f"possible money promise: {match.group(0)!r}")
+    return warnings
 
 
 def make_clarify_node(writer: WriterModel) -> FrontDeskNode:
@@ -47,6 +65,12 @@ def make_clarify_node(writer: WriterModel) -> FrontDeskNode:
             HumanMessage(content=triage_user_prompt(message.sender_role, message.text)),
         ]
         question = _text(writer.invoke(prompt))
+        if not question:
+            return {
+                "route": "needs_human",
+                "status": "escalated",
+                "draft_error": "writer returned an empty question",
+            }
         return {"route": "clarify", "status": "awaiting_info", "clarifying_question": question}
 
     return clarify
@@ -69,10 +93,18 @@ def make_resolve_node(writer: WriterModel) -> FrontDeskNode:
                 content=resolve_user_prompt(triage.category, message.sender_role, message.text)
             ),
         ]
+        draft = _text(writer.invoke(prompt))
+        if not draft:
+            return {
+                "route": "needs_human",
+                "status": "escalated",
+                "draft_error": "writer returned an empty reply",
+            }
         return {
             "route": "resolve",
             "status": "drafted",
-            "draft_reply": _text(writer.invoke(prompt)),
+            "draft_reply": draft,
+            "draft_warnings": check_draft(draft),
         }
 
     return resolve

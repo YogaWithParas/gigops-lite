@@ -20,6 +20,10 @@ class FrontDeskState(TypedDict, total=False):
     status: Status
     clarifying_question: str | None
     draft_reply: str | None
+    # Rule breaks found in the draft (too long, money promises). A person must check these.
+    draft_warnings: list[str]
+    # Set when the writer failed to produce any text; the message goes to a person.
+    draft_error: str | None
 
 
 class FrontDeskNode(Protocol):

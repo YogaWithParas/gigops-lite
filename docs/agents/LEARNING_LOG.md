@@ -94,3 +94,50 @@ The node builds two messages (the rules, then the customer's text), calls the mo
 3. The model adding fields that are not on the form.
 
 </details>
+
+## Stage 2: Routing with conditional edges
+
+1. **The story.** After the receptionist fills in the routing slip, the mailroom rule decides where the letter goes: unclear letters get a "please tell us more" card, anything about money goes straight to the finance supervisor's tray, and simple questions get a standard reply drafted. The rule is written on the wall, not left to mood.
+
+2. **The LangGraph idea.** *Conditional edges.* In Foundry this was two nested If/Else boxes (`confidence > 0.6`, then `category = "Billing"`). In LangGraph it is one small Python function, `choose_route`, that looks at the state and returns the name of the next node.
+
+3. **New terms.**
+   - *Conditional edge*: an arrow whose destination is chosen at run time by a function.
+   - *Router function*: the function that makes that choice. Here it is pure: same input, same answer, no model call.
+   - *Path map*: the list of allowed destinations, so the graph knows every possible arrow in advance.
+   - *Mermaid*: a text format for diagrams; LangGraph can draw your graph in it.
+   - *Guardrail check*: code that double-checks a model's output against rules the prompt already stated.
+
+4. **How it works.**
+
+```mermaid
+flowchart TD
+    START --> triage
+    triage -->|invalid or confidence below 0.6| clarify[clarify: draft one question]
+    triage -->|payout or qa_dispute| human[needs_human: escalate, no draft]
+    triage -->|task_ops or general| resolve[resolve: draft reply, then check it]
+    clarify --> END
+    human --> END
+    resolve --> END
+```
+
+The threshold check uses "below", so exactly 0.6 is trusted. If the writer returns nothing, the message goes to a person instead of crashing the batch. `check_draft` flags drafts over four sentences or with words like "refund".
+
+5. **Where it lives.** Read `agents/src/gigops_agents/front_desk/routing.py` first, then `graph.py`, then `docs/agents/graphs/front-desk.md` for the generated picture.
+
+6. **Interview soundbite.** "I route with a pure function on conditional edges, so the routing rule is unit-tested without any model call. Money and disputes never get an AI draft, and drafts that do get written are checked in code for length and money promises."
+
+7. **Try it yourself.** Run `uv run python -m gigops_agents.scripts.triage_samples`, then set `GIGOPS_CONFIDENCE_THRESHOLD=0.9` in `agents/.env` and run it again. Which messages change route, and why?
+
+8. **Check yourself.**
+   1. Why is `choose_route` kept free of model calls?
+   2. What happens at exactly 0.6 confidence?
+   3. Why check drafts in code when the prompt already says "no money promises"?
+
+<details><summary>Answers</summary>
+
+1. So it is cheap, predictable and easy to test.
+2. It is trusted (the rule is "below 0.6 goes to clarify").
+3. Models sometimes ignore instructions; the check catches it before a person sends the reply.
+
+</details>
