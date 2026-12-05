@@ -1,0 +1,12 @@
+[
+  {"id": "m01", "sender_role": "worker", "text": "I finished 40 labelling tasks last week but my payout only shows 32. Can someone check?"},
+  {"id": "m02", "sender_role": "client", "text": "We were charged twice for the November CX batch. Please refund the duplicate."},
+  {"id": "m03", "sender_role": "worker", "text": "The reviewer rejected my batch 12 labels but the guidelines say 'neutral' is allowed for mixed reviews."},
+  {"id": "m04", "sender_role": "client", "text": "The sentiment labels we received for job J-2041 look wrong. About a third are marked positive when they are clearly complaints."},
+  {"id": "m05", "sender_role": "worker", "text": "The task page shows a 500 error every time I press submit."},
+  {"id": "m06", "sender_role": "worker", "text": "My queue has been empty for two days even though I'm marked available."},
+  {"id": "m07", "sender_role": "client", "text": "Can we add a Spanish-speaking CX queue for our December peak?"},
+  {"id": "m08", "sender_role": "worker", "text": "How do I download my payout statement for tax season?"},
+  {"id": "m09", "sender_role": "worker", "text": "Something is wrong with my account."},
+  {"id": "m10", "sender_role": "client", "text": "Hi, quick question about last week."}
+]

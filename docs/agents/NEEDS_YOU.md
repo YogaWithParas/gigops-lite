@@ -51,12 +51,14 @@ How I will verify: the stage 0 `hello` script runs with `--live`, prints the mod
 | Stage | Command (from agents/) | Expected calls | Why |
 |---|---|---|---|
 | 0 | `uv run python -m gigops_agents.scripts.hello --live --max-calls 1` | 1 | Proves the key, model name and token reporting work |
+| 1 | `uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 10` | 10 | First real triage of the 10 sample messages; compare with the offline fixture table |
 
 ## Review when you can (work continued with a default)
 - Working branch: the harness was pushed as `claude/project-thread-n2c1um`. On your laptop, start a worktree on a nicer branch name (see the start steps in the project thread); the builder pushes that branch.
 - Stop gate: `.claude/hooks/stop-gate.cjs` blocks stopping while ANY `.claude/*-run.on` marker exists, so the same hook works for this workflow (`agents-run.on`) and the bridge (`bridge-run.on`). feature/sf-bridge has an older bridge-only version of the same file; if both branches are ever merged, keep this one.
 - The front desk categories (payout, qa_dispute, task_ops, general) and the 0.6 confidence threshold are starting guesses (0.6 came from the Azure Foundry exercise). The stage 3 evals will show whether to change them.
 - Azure OpenAI as a provider is deferred. Today `GIGOPS_LLM_PROVIDER` accepts `anthropic` or `openai`. Adding Azure later means one new provider value plus its endpoint and API-version settings in `config.py`; no graph code changes. Say if Azure matters for the jobs you're targeting.
+- Stage 1 offline mode prints hand-written example outputs from `agents/data/triage_fixture_outputs.json`, clearly labelled as not model output, so the script is useful before credits exist. The ten sample messages in `agents/data/inbox_samples.json` are invented examples.
 - Python version: 3.12 or 3.13 (some libraries may not support 3.14 yet).
 
 ## Done

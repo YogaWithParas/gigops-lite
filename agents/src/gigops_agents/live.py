@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from langchain_core.runnables import Runnable, RunnableLambda
+
 
 class LiveCallLimitError(RuntimeError):
     """Raised when a live run tries to make more real model calls than its cap."""
@@ -24,3 +28,13 @@ class LiveCallBudget:
                 "spend limit in docs/agents/NEEDS_YOU.md allows it."
             )
         self.used += 1
+
+
+def with_budget(runnable: Runnable[Any, Any], budget: LiveCallBudget) -> Runnable[Any, Any]:
+    """Wrap a model so each call first takes one unit from the budget."""
+
+    def call(value: Any) -> Any:
+        budget.take()
+        return runnable.invoke(value)
+
+    return RunnableLambda(call)

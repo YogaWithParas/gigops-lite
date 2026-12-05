@@ -1,7 +1,7 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 0 DONE (live run pending); next is Stage 1 (triage node)
+Current stage: 1 (triage node), in review
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
@@ -21,3 +21,8 @@ Tests: missing key and missing model give clear errors; tracing needs flag and k
 1. The Python side of the project now exists in `agents/`, with its tools and versions locked so it installs the same way on any machine.
 2. It knows which AI model to use from a settings file, refuses to make a paid call without a key, and caps how many paid calls one run can make.
 3. Two blind reviews ran: the first found the cap setting was not actually enforced and the pending live test was not written down; both fixed, second review passed.
+
+## Stage 1 plan (base 5b26faf)
+Teaches: StateGraph, a node, state as a typed dict, and structured output (the model must fill in a Pydantic form).
+Files: agents/src/gigops_agents/front_desk/{schemas,prompts,state,triage,graph,samples}.py, live.py (budget wrapper), scripts/triage_samples.py, data/inbox_samples.json, data/triage_fixture_outputs.json, tests/test_triage.py.
+Tests: each category passes through; seven kinds of broken output are caught and marked invalid instead of crashing; network errors are not hidden; prompt carries the edge rules; samples cover all categories plus two vague ones; the budget wrapper stops extra calls; script offline and live-without-key paths.
