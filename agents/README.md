@@ -41,6 +41,8 @@ Tests never call a real model. They use fakes, so they are free and work offline
 
 ## Live runs (cost money)
 
+Copy `.env.example` to `.env` first: even the free dry run reads the model name from it.
+
 Live runs make real model calls and need API credits and a key in `.env`. See `../docs/agents/NEEDS_YOU.md`, "Credits and keys". Every live script takes `--live` and a `--max-calls` cap.
 
 ```bash

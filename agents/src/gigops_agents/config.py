@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -33,8 +33,8 @@ class ConfigError(ValueError):
 class Settings:
     provider: Provider
     model: str
-    api_key: str | None
-    langsmith_api_key: str | None
+    api_key: str | None = field(repr=False)
+    langsmith_api_key: str | None = field(repr=False)
     langsmith_tracing: bool
     api_url: str
     confidence_threshold: float

@@ -74,3 +74,11 @@ def test_live_call_budget_stops_at_cap() -> None:
 
 def test_fake_model_works_offline(fake_chat_model: GenericFakeChatModel) -> None:
     assert fake_chat_model.invoke("hi").text == "GigOps agents are online."
+
+
+def test_repr_never_shows_keys() -> None:
+    settings = read_settings(
+        {**BASE, "ANTHROPIC_API_KEY": "sk-secret", "LANGSMITH_API_KEY": "ls-x"}
+    )
+    assert "sk-secret" not in repr(settings)
+    assert "ls-x" not in repr(settings)
