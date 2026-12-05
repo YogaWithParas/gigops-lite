@@ -319,3 +319,30 @@ def test_resume_refuses_a_different_model(
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     assert ev.main(["--live", "--resume", str(record.path), "--out", str(tmp_path / "o.md")]) == 2
     assert "record was made with openai:gpt-test" in capsys.readouterr().err
+
+
+def test_resume_needs_live_and_zero_cap_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    with pytest.raises(SystemExit):
+        ev.main(["--recorded", str(tmp_path / "r.json"), "--resume", str(tmp_path / "r.json")])
+    monkeypatch.setattr(ev, "load_env_file", lambda: None)
+    monkeypatch.setenv("GIGOPS_LLM_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.setattr(ev, "build_chat_model", lambda s: pytest.fail("must not build a model"))
+    assert ev.main(["--live", "--max-calls", "0", "--out", str(tmp_path / "o.md")]) == 2
+    capsys.readouterr()
+
+
+def test_judge_refuses_a_second_judge_model(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    record = ev.Record.new(tmp_path / "r.json", "anthropic:claude-haiku-5-5", 0.6)
+    record.data["judge_model"] = "anthropic:claude-sonnet-5-5"
+    record.save()
+    monkeypatch.setattr(ev, "load_env_file", lambda: None)
+    monkeypatch.setattr(ev, "build_chat_model", lambda settings: FakeChat())
+    monkeypatch.setenv("GIGOPS_LLM_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    assert ev.main(["--judge", str(record.path), "--out", str(tmp_path / "o.md")]) == 2
+    assert "Use one judge per record" in capsys.readouterr().err

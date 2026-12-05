@@ -1,12 +1,13 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 3 (evals), review round 2
+Current stage: 4 (whole inbox in parallel), in progress
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
 | Harness | DONE | 5c78bf3 | n/a (setup only) | Spec, workflow, progress, needs-you, learning log, blind reviewer and tutor agents, stop gate hook, settings and ignore rules (commit e080db9). |
 | 0 (Python service setup) | DONE (live run pending) | e080db9 | 2 (round 1: CHANGES REQUIRED, 1 MAJOR + 4 MINOR; round 2: PASS, 3 MINOR fixed after) | uv project with pinned versions and lock file; settings from agents/.env with clear errors; live-call budget; dry-run-by-default hello script; 16 offline tests that strip every key. Round 1 caught that the pending live run was not logged and that the call cap setting was never enforced. |
+| 3 (evals) | DONE (live run pending) | 93f3617 | 2 (round 1: CHANGES REQUIRED, 2 MAJOR + 4 MINOR; round 2: PASS, 4 MINOR fixed after) | 32-message golden set with tricky and vague cases; tested scoring maths (accuracy, confusion table, clarify rates); LLM-as-judge against a written rubric; live evals run in resumable, capped passes that save after every answer; optional separate judge model. 72 tests. Round 1 caught that one bad judge answer could crash a paid run and lose everything, and that the pending run would have raised the call cap without your approval. |
 | 2 (routing) | DONE (live run pending) | 6aa2711 | 1 (PASS, 5 MINOR fixed after) | Router after triage: low confidence or invalid answers go to clarify, payout and QA disputes go to a person with no draft, task and general questions get a drafted reply that is double-checked for length and money promises. Graph picture generated from code. 53 tests. |
 | 1 (triage node) | DONE (live run pending) | 5b26faf | 1 (PASS, 4 MINOR fixed in stage 2) | One-node StateGraph that fills in a TriageResult form with structured output; every answer re-validated; broken answers marked invalid instead of crashing; 10 sample messages; offline fixture table. 34 tests. |
 
@@ -48,3 +49,8 @@ Tests: one per route; money and disputes never get a draft; exactly-at-threshold
 Teaches: evals. A golden set with known answers, scoring maths you can test, a confusion table, and an LLM-as-judge with a written rubric.
 Files: agents/evals/{front_desk_golden.jsonl,reply_rubric.md}, src/gigops_agents/evals/front_desk.py, tests/test_evals.py, docs/agents/evals/README.md.
 Tests: scoring maths on a 5-case fixed set (right, wrong, invalid, vague); missing predictions reported; golden set shape (30+, all categories, vague cases, the payout-statement trap); judge records valid and broken answers and skips undrafted cases; report text; re-scoring a recorded file for free; live mode refuses without a key or with a cap above the setting.
+
+### Stage 3 status for Prateek (plain English)
+1. There is now a test set of 32 messages with known right answers, and a scorer that reports accuracy, which categories get mixed up, and reply quality graded by a second AI against a written rubric.
+2. Paid eval runs stop at your call cap and save after every answer, so a crash or the cap never wastes money; you continue with --resume.
+3. The first blind review found two real problems (a crash that could lose a paid run, and raising the cap without asking); both fixed, second review passed.

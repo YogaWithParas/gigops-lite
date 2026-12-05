@@ -141,3 +141,52 @@ The threshold check uses "below", so exactly 0.6 is trusted. If the writer retur
 3. Models sometimes ignore instructions; the check catches it before a person sends the reply.
 
 </details>
+
+## Stage 3: Evals, or how you know it works
+
+1. **The story.** A new call-centre hire gets a test pack before they take live calls: 30 sample tickets with the right answers on the back. You score them, see which kinds they mix up, and have a senior agent grade their written replies against a checklist. You run the same pack again after every training change. Stage 3 is that test pack for the AI.
+
+2. **The LangGraph idea.** Evals sit outside the graph: they run it many times and measure it. Foundry's "Preview" button let you eyeball three tickets; this replaces eyeballing with numbers you can track over time and compare across models.
+
+3. **New terms.**
+   - *Golden set*: messages with known correct answers.
+   - *Accuracy*: the share of clear messages put in the right category.
+   - *Confusion table*: a grid of expected versus predicted category, showing which ones get mixed up.
+   - *LLM-as-judge*: a model that grades another model's output against a written rubric.
+   - *Self-preference bias*: a model tends to grade its own writing kindly, so a different judge model is better.
+   - *Recorded run*: a saved file of every answer from a paid run, so it can be re-scored for free.
+
+4. **How it works.**
+
+```mermaid
+flowchart LR
+    golden[32 labelled messages] --> run[--live: run the graph, save after each answer]
+    run -->|cap reached| resume[--live --resume]
+    resume --> run
+    run --> record[(record file)]
+    record --> judge[--judge: grade each draft 1-5]
+    judge --> record
+    record --> score[score_triage + render_report]
+    score --> results[docs/agents/evals/front-desk-latest.md]
+```
+
+Vague messages are scored separately: for them, the right outcome is a clarifying question, not a category. An answer that broke the form counts as wrong. Every paid pass stops at your call cap.
+
+5. **Where it lives.** Start with `agents/evals/front_desk_golden.jsonl` and `agents/evals/reply_rubric.md`, then `agents/src/gigops_agents/evals/front_desk.py` (`score_triage` first), then `agents/tests/test_evals.py`.
+
+6. **Interview soundbite.** "I built an eval harness for my LangGraph triage agent: a 32-case golden set, a confusion table, and an LLM-as-judge with a written rubric. Paid runs are capped, resumable and saved per answer, so results can be re-scored without spending again."
+
+7. **Try it yourself.** In `tests/test_evals.py`, read `test_scoring_maths_on_a_tiny_fixed_set` and work the numbers out on paper before reading the asserts. Then add a fifth golden message you think is tricky.
+
+8. **Check yourself.**
+   1. Why are vague messages kept out of the accuracy number?
+   2. Why save after every answer instead of at the end?
+   3. Why might you set `GIGOPS_JUDGE_MODEL`?
+
+<details><summary>Answers</summary>
+
+1. Their right outcome is a clarifying question, so they are measured by "sent to clarify", not by category.
+2. So a crash or hitting the cap never loses answers you already paid for.
+3. So a different model grades the drafts, avoiding self-preference bias.
+
+</details>

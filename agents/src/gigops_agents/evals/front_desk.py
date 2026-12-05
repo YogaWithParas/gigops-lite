@@ -11,7 +11,8 @@ Two parts:
     uv run python -m gigops_agents.evals.front_desk --judge <record>          # grade drafts
     uv run python -m gigops_agents.evals.front_desk --recorded <record>       # re-score, free
 
-Every live pass stops at GIGOPS_MAX_LIVE_CALLS and saves after each answer.
+Every live pass stops at GIGOPS_MAX_LIVE_CALLS and saves after each answer. If the cap is
+hit on a draft, that case's triage call is repeated on --resume (at most one extra call).
 """
 
 from __future__ import annotations
@@ -356,6 +357,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-calls", type=int, help="defaults to GIGOPS_MAX_LIVE_CALLS")
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "front-desk-latest.md")
     args = parser.parse_args(argv)
+    if args.resume and not args.live:
+        parser.error("--resume only works with --live")
 
     cases = load_golden()
     if args.recorded:
@@ -365,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
     load_env_file()
     try:
         settings = read_env_settings()
-        max_calls = args.max_calls or settings.max_live_calls
+        max_calls = settings.max_live_calls if args.max_calls is None else args.max_calls
         if not 1 <= max_calls <= settings.max_live_calls:
             raise ConfigError(
                 f"--max-calls must be between 1 and {settings.max_live_calls} "
@@ -385,7 +388,15 @@ def main(argv: list[str] | None = None) -> int:
             if judge_name == settings.model
             else build_chat_model(replace(settings, model=judge_name))
         )
-        record.data["judge_model"] = f"{settings.provider}:{judge_name}"
+        judge_label = f"{settings.provider}:{judge_name}"
+        if record.data.get("judge_model") not in (None, judge_label):
+            print(
+                f"Config problem: this record was judged by {record.data['judge_model']}, "
+                f"not {judge_label}. Use one judge per record.",
+                file=sys.stderr,
+            )
+            return 2
+        record.data["judge_model"] = judge_label
         try:
             judge_drafts(
                 with_budget(judge_chat.with_structured_output(JudgeScore), budget),

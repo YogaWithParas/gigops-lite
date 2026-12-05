@@ -57,6 +57,10 @@ uv run python -m gigops_agents.scripts.hello --live   # one real call
 uv run python -m gigops_agents.scripts.triage_samples                          # offline, free
 uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    # real model
 
+# Score the front desk against 32 labelled messages (see ../docs/agents/evals/README.md).
+uv run python -m gigops_agents.evals.front_desk --recorded <record>          # free re-score
+uv run python -m gigops_agents.evals.front_desk --live                       # costs
+
 # Regenerate the graph picture in docs/agents/graphs/ after changing the graph.
 uv run python -m gigops_agents.scripts.export_graphs
 ```
