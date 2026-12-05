@@ -1,0 +1,49 @@
+# GigOps agents (LangGraph)
+
+A Python service that adds AI workflows to GigOps Lite, built with [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview). Personal portfolio project.
+
+The TypeScript API in `../api` stays the system of record. This service reads and writes GigOps data only through that API.
+
+The plan and stage list are in `../docs/agents/SPEC.md`. How the work is built and reviewed is in `../docs/agents/WORKFLOW.md`.
+
+## Setup
+
+You need Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/).
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+cd agents
+uv sync
+Copy-Item .env.example .env   # then edit .env
+```
+
+macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+cd agents
+uv sync
+cp .env.example .env          # then edit .env
+```
+
+## Checks (no API key needed)
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+uv run pytest
+```
+
+Tests never call a real model. They use fakes, so they are free and work offline.
+
+## Live runs (cost money)
+
+Live runs make real model calls and need API credits and a key in `.env`. See `../docs/agents/NEEDS_YOU.md`, "Credits and keys". Every live script takes `--live` and a `--max-calls` cap.
+
+```bash
+uv run python -m gigops_agents.scripts.hello          # dry run, free
+uv run python -m gigops_agents.scripts.hello --live   # one real call
+```
