@@ -1,13 +1,13 @@
 # Progress
 Status: IN PROGRESS
 (Allowed values: IN PROGRESS | SETUP COMPLETE | BLOCKED: waiting on human | ALL STAGES DONE)
-Current stage: 5 (human in the loop), in review
+Current stage: 6 (tools and audit events), in progress
 
 | Stage | Status | Base SHA | Review rounds | Summary |
 |---|---|---|---|---|
 | Harness | DONE | 5c78bf3 | n/a (setup only) | Spec, workflow, progress, needs-you, learning log, blind reviewer and tutor agents, stop gate hook, settings and ignore rules (commit e080db9). |
 | 0 (Python service setup) | DONE (live run pending) | e080db9 | 2 (round 1: CHANGES REQUIRED, 1 MAJOR + 4 MINOR; round 2: PASS, 3 MINOR fixed after) | uv project with pinned versions and lock file; settings from agents/.env with clear errors; live-call budget; dry-run-by-default hello script; 16 offline tests that strip every key. Round 1 caught that the pending live run was not logged and that the call cap setting was never enforced. |
-| 5 (human in the loop) | IN REVIEW | 7508180 | - | Payout and QA dispute cases, and drafts that break the rules, pause with interrupt() and wait for a person; state saved in SQLite so a case survives a restart; resume with approve, edit or reject plus reviewer name; bad answers rejected clearly (and re-asked if sent raw); resuming twice refused. review_cases script. |
+| 5 (human in the loop) | DONE | 7508180 | 3 (round 1: CHANGES REQUIRED, 2 MAJOR + 6 MINOR; round 2: CHANGES REQUIRED, 1 MAJOR + 3 MINOR; round 3: PASS, 2 MINOR fixed after) | Payout and QA dispute cases, and drafts that break the rules, pause with interrupt() and wait for a person; state saved in SQLite so a case survives a restart; resume with approve, edit or reject plus reviewer name; bad answers rejected clearly (and re-asked if sent raw); resuming twice refused, even when two reviewers click at the same moment (atomic claim in SQLite). review_cases script. 112 tests. |
 | 4 (parallel inbox) | DONE (live run pending) | 07c7224 | 1 (PASS, 5 MINOR fixed after) | Whole inbox triaged in parallel with the Send API; results kept in inbox order; one failed message is recorded and the rest finish; concurrency limit respected; spending cap still stops everything (budget now thread-safe); concurrency is a setting (GIGOPS_BATCH_CONCURRENCY). 83 tests. |
 | 3 (evals) | DONE (live run pending) | 93f3617 | 2 (round 1: CHANGES REQUIRED, 2 MAJOR + 4 MINOR; round 2: PASS, 4 MINOR fixed after) | 32-message golden set with tricky and vague cases; tested scoring maths (accuracy, confusion table, clarify rates); LLM-as-judge against a written rubric; live evals run in resumable, capped passes that save after every answer; optional separate judge model. 72 tests. Round 1 caught that one bad judge answer could crash a paid run and lose everything, and that the pending run would have raised the call cap without your approval. |
 | 2 (routing) | DONE (live run pending) | 6aa2711 | 1 (PASS, 5 MINOR fixed after) | Router after triage: low confidence or invalid answers go to clarify, payout and QA disputes go to a person with no draft, task and general questions get a drafted reply that is double-checked for length and money promises. Graph picture generated from code. 53 tests. |
@@ -72,3 +72,8 @@ Teaches: human in the loop. `interrupt()` pauses a node and hands the case to a 
 Files: front_desk/review.py (ReviewDecision, parse_decision, needs_human node, open_checkpointer, pending_review, resume_case), graph.py (optional checkpointer; drafts with warnings or errors go to needs_human), state.py, scripts/review_cases.py, tests/test_review.py, pyproject (langgraph-checkpoint-sqlite==3.1.3).
 Design note: LangGraph replays stored resume values in order, so the node never raises on a bad answer (that would replay the bad answer forever). It pauses again with `last_error`. The helper validates before resuming, so normal use never reaches that path.
 Tests: payout pauses with summary and no draft; risky draft pauses with draft and warnings; clean draft does not pause; restart on the same database then approve, edit, reject; threads kept apart; 7 invalid payloads; invalid answer leaves the case paused; resume twice refused and models called once; unknown thread; no checkpointer still escalates; script round trip.
+
+### Stage 5 status for Prateek (plain English)
+1. Money questions, QA disputes and any draft that breaks the rules now stop and wait for a person, who approves, edits or rejects with their name. Waiting cases are saved to disk, so nothing is lost if the service restarts.
+2. Try it with no cost: `review_cases start`, `review_cases list`, `review_cases decide ...` (see agents/README.md).
+3. The reviews took 3 rounds. They caught a case that said "escalated" but never reached the queue, and two reviewers deciding the same case at the same moment. Both fixed and proven by tests that fail without the fix.

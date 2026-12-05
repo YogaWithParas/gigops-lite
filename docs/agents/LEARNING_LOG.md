@@ -236,3 +236,53 @@ The spending cap is the one error that is NOT isolated: hitting it stops the who
 3. Before Stage 4 calls happened one at a time; now several threads can check and increase the counter at once, and without a lock two could both pass the check.
 
 </details>
+
+## Stage 5: A person approves before anything is sent
+
+1. **The story.** A new support agent can draft any reply, but anything about money goes into a manager's tray. The draft waits there, even overnight, with a sticky note saying what the customer asked. The manager signs it off, rewrites it, or bins it, and initials it. Stage 5 is that tray.
+
+2. **The LangGraph idea.** `interrupt(payload)` inside a node pauses the whole run and hands `payload` to the outside world. A **checkpointer** saves the paused state after every step, keyed by a `thread_id` (one per case). Later, `graph.invoke(Command(resume=answer), config={"configurable": {"thread_id": ...}})` continues, and `interrupt()` returns `answer`. In Foundry this is the "human approval" step; here you control the storage and the rules.
+
+3. **New terms.**
+   - **interrupt**: pause here and show this to a person.
+   - **Checkpointer**: the save file for graph runs. Ours is SQLite in `agents/.data/` (git-ignored).
+   - **thread_id**: the name of one saved run, like a case number.
+   - **Command(resume=...)**: the person's answer that un-pauses the run.
+   - **Idempotent resume**: sending the same "approve" twice must not act twice.
+
+4. **How it works.**
+
+```mermaid
+flowchart LR
+    T[triage] -->|payout / dispute| H[needs_human: interrupt]
+    T --> R[resolve: draft]
+    T --> C[clarify: question]
+    R -->|warnings or empty| H
+    C -->|empty| H
+    H -. saved in SQLite, waits .-> D{reviewer}
+    D -->|approve / edit / reject| H2[needs_human finishes] --> E([END])
+```
+
+Two surprises worth remembering:
+   - When resumed, the node runs again **from the top**, so code before `interrupt()` must not do anything you cannot repeat (no emails, no payments).
+   - LangGraph remembers every resume answer and replays them in order. If the node raised an error on a bad answer, that bad answer would be replayed forever. So the node pauses again with `last_error` instead, and `resume_case` checks the answer before it ever reaches the graph.
+   - Two reviewers clicking at once both saw "paused". The fix is a claim row in SQLite whose primary key only one of them can insert.
+
+5. **Where it lives.** `agents/src/gigops_agents/front_desk/review.py` (start at `make_needs_human_node`, then `resume_case`), `graph.py` (the `checkpointer` argument), `scripts/review_cases.py`, `tests/test_review.py`.
+
+6. **Interview soundbite.** "My LangGraph agent pauses money-related cases with interrupt(), persists them in a SQLite checkpointer so they survive restarts, and resumes with a validated approve/edit/reject decision. Resumes are idempotent even under concurrent clicks, using an atomic claim per checkpoint."
+
+7. **Try it yourself.** Run `review_cases start`, then `list`, then `decide demo:m01 --decision approve --reviewer You`. Read the error, then fix it with `--decision edit --reply "..."`. Run `decide` again and see it refused.
+
+8. **Check yourself.**
+   1. Why can't `needs_human` send an email before calling `interrupt()`?
+   2. What makes the paused case survive a restart?
+   3. Why does the node pause again instead of raising on a bad answer?
+
+<details><summary>Answers</summary>
+
+1. The node re-runs from the top on resume, so the email would be sent twice.
+2. The checkpointer saved the state to SQLite under the case's thread_id; a new graph on the same file finds it.
+3. LangGraph replays stored resume answers, so a raised error would repeat on every later resume and the case could never be fixed.
+
+</details>

@@ -197,7 +197,12 @@ def pending_review(graph: CompiledStateGraph[Any, Any, Any, Any], thread_id: str
 def resume_case(
     graph: CompiledStateGraph[Any, Any, Any, Any], thread_id: str, payload: Any
 ) -> dict[str, Any]:
-    """Validate the reviewer's answer, then resume the paused case exactly once."""
+    """Validate the reviewer's answer, then resume the paused case exactly once.
+
+    Every real resume (scripts, and the Stage 7 HTTP route) must go through this function:
+    a raw `graph.invoke(Command(resume=...))` skips the claim and is not protected against
+    running twice. Work done during a resume (such as the Stage 6 audit write) must finish
+    well within STALE_CLAIM_SECONDS, so keep its timeouts short."""
     decision = parse_decision(payload)  # reject bad input before touching the graph
     snapshot = graph.get_state(thread_config(thread_id))
     waiting = [pending.value for task in snapshot.tasks for pending in task.interrupts]
