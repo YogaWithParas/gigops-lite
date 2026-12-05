@@ -8,6 +8,7 @@ the model is told the limit was reached and must answer with what it has.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from typing import Any, Literal, Protocol
@@ -31,13 +32,58 @@ LIMIT_NOTE = "Tool call limit reached. Write the reply now using only what you a
 ID_PATTERN = re.compile(r"\b(?:TASK|JOB|AG|AUD)-\d+\b")
 
 
+def successful_results(tool_results: Sequence[str]) -> list[Any]:
+    """Only real records count as facts. Failures, skips and ToolNode "Error: ..." text can
+    echo an id the model made up, so they are ignored."""
+    records: list[Any] = []
+    for result in tool_results:
+        try:
+            records.append(json.loads(result))
+        except ValueError:
+            continue
+    return records
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for item in value.values() for s in _strings(item)]
+    if isinstance(value, list):
+        return [s for item in value for s in _strings(item)]
+    return []
+
+
 def unsupported_ids(draft: str, message_text: str, tool_results: Sequence[str]) -> list[str]:
     """GigOps ids in the draft that neither the sender nor a successful lookup mentioned."""
     known = set(ID_PATTERN.findall(message_text))
-    for result in tool_results:
-        if not result.startswith(("Not found", "The GigOps API", "Lookup failed", "Skipped")):
-            known.update(ID_PATTERN.findall(result))
+    for record in successful_results(tool_results):
+        for text in _strings(record):
+            known.update(ID_PATTERN.findall(text))
     return sorted(set(ID_PATTERN.findall(draft)) - known)
+
+
+def check_tool_draft(draft: str, tool_results: Sequence[str]) -> list[str]:
+    """check_draft, but text quoted from a record (such as a task titled "...refund
+    request") is not treated as the model promising money."""
+    own_words = draft
+    quoted = {s for r in successful_results(tool_results) for s in _strings(r) if len(s) >= 8}
+    for text in sorted(quoted, key=len, reverse=True):
+        own_words = own_words.replace(text, "")
+    warnings = [w for w in check_draft(own_words) if not w.startswith("too long")]
+    return [w for w in check_draft(draft) if w.startswith("too long")] + warnings
+
+
+def _text_only_prompt(
+    history: Sequence[BaseMessage], new: Sequence[BaseMessage]
+) -> list[BaseMessage]:
+    """At the cap, the plain writer has no tools bound. Providers reject tool calls and
+    tool results in a request without tools, so pass the results as plain text instead."""
+    messages = [*history, *new]
+    base = [m for m in messages if isinstance(m, (SystemMessage, HumanMessage))][:2]
+    results = [str(m.content) for m in messages if isinstance(m, ToolMessage)]
+    lookup = "\n".join(f"- {r}" for r in results) or "- (none)"
+    return [*base, HumanMessage(content=f"Lookup results so far:\n{lookup}\n\n{LIMIT_NOTE}")]
 
 
 def _tool_results(state: FrontDeskState) -> list[str]:
@@ -63,7 +109,7 @@ def make_tool_resolve_node(writer: WriterModel, tool_writer: Runnable[Any, Any])
             ]
         used = state.get("tool_calls_used", 0)
         if used >= MAX_TOOL_CALLS:
-            reply = writer.invoke([*history, *new, HumanMessage(content=LIMIT_NOTE)])
+            reply = writer.invoke(_text_only_prompt(history, new))
         else:
             reply = tool_writer.invoke([*history, *new])
             if isinstance(reply, AIMessage) and reply.tool_calls:
@@ -76,8 +122,9 @@ def make_tool_resolve_node(writer: WriterModel, tool_writer: Runnable[Any, Any])
                 "status": "escalated",
                 "draft_error": "writer returned an empty reply",
             }
-        warnings = check_draft(draft)
-        for unknown in unsupported_ids(draft, message.text, _tool_results(state)):
+        results = _tool_results(state)
+        warnings = check_tool_draft(draft, results)
+        for unknown in unsupported_ids(draft, message.text, results):
             warnings.append(f"mentions {unknown}, which no tool result confirmed")
         return {
             "resolve_messages": new,

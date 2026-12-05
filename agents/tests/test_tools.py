@@ -231,7 +231,13 @@ def test_tool_call_cap_stops_the_loop() -> None:
     assert sum(not t.startswith("Skipped") for t in texts) == MAX_TOOL_CALLS
     assert sum(t.startswith("Skipped") for t in texts) == 2  # every call still got an answer
     assert len(greedy.prompts) == 2  # asked twice, then the cap switched to the plain writer
-    assert LIMIT_NOTE in str(final.prompts[0][-1].content)
+    [capped_prompt] = final.prompts
+    assert LIMIT_NOTE in str(capped_prompt[-1].content)
+    # The plain writer has no tools bound, so its prompt must hold no tool calls or tool
+    # results (providers reject those without tools); the results come as plain text.
+    assert not any(isinstance(m, ToolMessage) for m in capped_prompt)
+    assert not any(isinstance(m, AIMessage) and m.tool_calls for m in capped_prompt)
+    assert "Ari Patel" in str(capped_prompt[-1].content)
     assert state["draft_reply"] == "The team is checking your queue now."
 
 
@@ -308,3 +314,27 @@ def test_script_with_api_needs_live(capsys: pytest.CaptureFixture[str]) -> None:
 
     assert triage_samples.main(["--with-api"]) == 2
     assert "needs --live" in capsys.readouterr().err
+
+
+def test_quoted_record_text_is_not_a_money_promise() -> None:
+    from gigops_agents.front_desk.resolve_tools import check_tool_draft
+
+    record = json.dumps({"id": "TASK-2001", "title": "Label chat for refund request"})
+    draft = "TASK-2001 (Label chat for refund request) is in your queue."
+    assert check_tool_draft(draft, [record]) == []
+    assert check_tool_draft(draft + " We will refund you.", [record]) != []
+    assert check_tool_draft(draft, []) != []  # not quoted from a record: flagged
+
+
+def test_tool_errors_do_not_confirm_ids() -> None:
+    assert unsupported_ids("See TASK-77", "hi", ["Error: bad id TASK-77, please fix"]) == [
+        "TASK-77"
+    ]
+
+
+def test_batch_results_keep_audit_errors() -> None:
+    from gigops_agents.front_desk.batch import run_batch
+
+    models = FrontDeskModels(triage=triage_as("payout"), writer=RunnableLambda(lambda _: ""))
+    results, _ = run_batch(models, [MESSAGE], audit=RecordingAudit(fail=True))
+    assert len(results[0].audit_errors) == 2

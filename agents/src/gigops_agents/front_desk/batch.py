@@ -45,6 +45,7 @@ class ItemResult(BaseModel):
     draft_reply: str | None = None
     draft_warnings: list[str] = []
     draft_error: str | None = None
+    audit_errors: list[str] = []
     error: str | None = None
 
 
@@ -110,6 +111,7 @@ def build_batch_graph(
             draft_reply=out.get("draft_reply"),
             draft_warnings=out.get("draft_warnings") or [],
             draft_error=out.get("draft_error"),
+            audit_errors=out.get("audit_errors") or [],
         )
         return {"results": [done]}
 

@@ -96,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     except LiveCallLimitError as exc:
         print(f"\nStopped: {exc}", file=sys.stderr)
         return 3
+    finally:
+        if audit is not None:
+            audit.api.close()
     print(f"{'id':<4} {'category':<11} {'conf':>5}  {'route':<12} output")
     for r in results:
         if r.status == "error":
@@ -114,6 +117,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     counts = ", ".join(f"{k} {v}" for k, v in summary.items() if k != "total")
     print(f"\nCombined report: {summary['total']} messages: {counts}")
+    audit_failures = sum(len(r.audit_errors) for r in results)
+    if audit_failures:
+        print(f"{audit_failures} audit write(s) failed (the cases still ran).", file=sys.stderr)
     errors = summary.get("error", 0)
     if errors:
         print(f"{errors} message(s) failed; see the error rows above.", file=sys.stderr)
