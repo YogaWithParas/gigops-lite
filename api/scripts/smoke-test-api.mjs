@@ -80,6 +80,43 @@ async function testAudit() {
   console.log("PASS GET /audit");
 }
 
+async function testAiAudit() {
+  const payload = {
+    eventType: "ai.triage.completed",
+    entityType: "message",
+    entityId: "smoke-m01",
+    summary: "Smoke test AI audit event",
+  };
+  const created = await request("/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert(created.response.status === 201, `Expected 201 for POST /audit, got ${created.response.status}`);
+  assert(hasRequestId(created.body), "POST /audit response missing requestId");
+  assert(created.body?.data?.eventType === "ai.triage.completed", "POST /audit did not echo eventType");
+
+  const forged = await request("/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...payload, eventType: "payout.queued" }),
+  });
+  assert(forged.response.status === 400, `Expected 400 for non ai.* POST /audit, got ${forged.response.status}`);
+
+  const byEntity = await request("/audit/entities/smoke-m01");
+  assert(byEntity.response.status === 200, "GET /audit/entities/:id failed");
+  assert(byEntity.body.data.some((e) => e.id === created.body.data.id), "New AI event not found by entity");
+  console.log("PASS POST /audit (ai.* only) and GET /audit/entities/:id");
+}
+
+async function testTaskById() {
+  const found = await request("/tasks/TASK-2001");
+  assert(found.response.status === 200, `Expected 200 for GET /tasks/TASK-2001, got ${found.response.status}`);
+  const missing = await request("/tasks/TASK-9999");
+  assert(missing.response.status === 404, `Expected 404 for missing task, got ${missing.response.status}`);
+  console.log("PASS GET /tasks/:id");
+}
+
 async function testJobsIdempotency() {
   const idempotencyKey = `smoke-job-${Date.now()}`;
   const payloadA = {
@@ -165,6 +202,8 @@ async function run() {
   await testTasksList();
   await testAgents();
   await testAudit();
+  await testAiAudit();
+  await testTaskById();
   await testJobsIdempotency();
   await testAssignTask();
 

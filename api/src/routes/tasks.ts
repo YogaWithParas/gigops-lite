@@ -42,6 +42,14 @@ tasksRouter.get("/tasks", (req, res) => {
   return sendSuccess(res, result.data, result.meta);
 });
 
+tasksRouter.get("/tasks/:id", (req, res) => {
+  const task = tasks.find((item) => item.id === req.params.id);
+  if (!task) {
+    throw new ApiError(404, "TASK_NOT_FOUND", `Task ${req.params.id} was not found`);
+  }
+  return sendSuccess(res, task);
+});
+
 tasksRouter.post("/tasks/:id/assign", (req, res) => {
   const taskId = req.params.id;
   const parsed = assignTaskSchema.safeParse(req.body);

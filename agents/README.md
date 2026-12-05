@@ -59,6 +59,10 @@ uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20    #
 # Messages run in parallel (GIGOPS_BATCH_CONCURRENCY, default 4; override with --concurrency N).
 # The run ends with a combined report; it exits 4 if any message failed.
 
+# Stage 6: replies can look up tasks and workers in the GigOps API and write ai.* audit
+# events (start the API first: cd ../api && npm run dev).
+uv run python -m gigops_agents.scripts.triage_samples --live --with-api --max-calls 30
+
 # Stage 5: money questions and risky drafts pause for a person (saved in .data/, git-ignored).
 uv run python -m gigops_agents.scripts.review_cases start     # offline sample inbox
 uv run python -m gigops_agents.scripts.review_cases list      # what is waiting, with drafts

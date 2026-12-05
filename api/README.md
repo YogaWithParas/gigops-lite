@@ -51,6 +51,16 @@ npm run typecheck
 npm run build
 ```
 
+## Unit Tests (Vitest)
+
+```bash
+npm test
+```
+
+Covers the routes the AI agents service uses: `POST /audit` (only `ai.*` event types,
+strict Zod validation), `GET /tasks/:id`, `GET /agents/:id` and
+`GET /audit/entities/:entityId`. Tests start the app on a random port; no server needed.
+
 ## Backend Smoke Test (v0.3a)
 
 This smoke test assumes the backend is already running locally at:

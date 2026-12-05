@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Protocol, TypedDict
+import operator
+from typing import Annotated, Any, Literal, Protocol, TypedDict
+
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
 
 from gigops_agents.front_desk.schemas import InboxMessage, TriageResult
 
@@ -29,6 +33,11 @@ class FrontDeskState(TypedDict, total=False):
     reviewer: str | None
     final_reply: str | None  # what may be sent: the approved draft or the reviewer's edit
     review_error: str | None  # set if a reviewer kept sending invalid answers
+    # Stage 6: the resolve step's conversation with its tools, and how many calls it used.
+    resolve_messages: Annotated[list[AnyMessage], add_messages]
+    tool_calls_used: int
+    # Audit writes that failed (the case still continues).
+    audit_errors: Annotated[list[str], operator.add]
 
 
 class FrontDeskNode(Protocol):

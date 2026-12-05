@@ -33,7 +33,7 @@ export interface AuditEvent {
   id: string;
   timestamp: string;
   eventType: string;
-  entityType: "job" | "task" | "agent";
+  entityType: "job" | "task" | "agent" | "message";
   entityId: string;
   summary: string;
 }

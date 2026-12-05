@@ -17,11 +17,13 @@ from gigops_agents.front_desk.graph import (
     FrontDeskModels,
     build_live_models,
 )
+from gigops_agents.front_desk.resolve_tools import ApiAuditSink
 from gigops_agents.front_desk.samples import (
     fixture_triage_model,
     fixture_writer_model,
     load_inbox,
 )
+from gigops_agents.gigops_api import GigOpsApi
 from gigops_agents.live import LiveCallBudget, LiveCallLimitError, with_budget
 
 
@@ -30,11 +32,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
     parser.add_argument("--max-calls", type=int, default=20)
     parser.add_argument(
+        "--with-api",
+        action="store_true",
+        help="live only: let replies look up facts in the GigOps API (GIGOPS_API_URL) and "
+        "write ai.* audit events there. Start the API first: cd api && npm run dev",
+    )
+    parser.add_argument(
         "--concurrency", type=int, default=None, help="default: GIGOPS_BATCH_CONCURRENCY (4)"
     )
     args = parser.parse_args(argv)
 
     inbox = load_inbox()
+    audit: ApiAuditSink | None = None
+    if args.with_api and not args.live:
+        print("--with-api needs --live (offline runs never call the API)", file=sys.stderr)
+        return 2
     threshold = DEFAULT_THRESHOLD
     if args.live:
         load_env_file()
@@ -45,13 +57,18 @@ def main(argv: list[str] | None = None) -> int:
                     f"--max-calls must be between 1 and {settings.max_live_calls} "
                     "(GIGOPS_MAX_LIVE_CALLS)."
                 )
-            live = build_live_models(settings)
+            api = GigOpsApi(settings.api_url) if args.with_api else None
+            live = build_live_models(settings, api)
+            audit = ApiAuditSink(api) if api is not None else None
         except ConfigError as exc:
             print(f"Config problem: {exc}", file=sys.stderr)
             return 2
         budget = LiveCallBudget(args.max_calls)  # one budget shared by both models
         models = FrontDeskModels(
-            triage=with_budget(live.triage, budget), writer=with_budget(live.writer, budget)
+            triage=with_budget(live.triage, budget),
+            writer=with_budget(live.writer, budget),
+            tools=live.tools,
+            tool_writer=with_budget(live.tool_writer, budget) if live.tool_writer else None,
         )
         threshold = settings.confidence_threshold
         concurrency = settings.batch_concurrency
@@ -75,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(f"Source: {source}   Confidence threshold: {threshold}\n")
     try:
-        results, summary = run_batch(models, inbox, threshold, concurrency)
+        results, summary = run_batch(models, inbox, threshold, concurrency, audit)
     except LiveCallLimitError as exc:
         print(f"\nStopped: {exc}", file=sys.stderr)
         return 3

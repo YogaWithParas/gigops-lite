@@ -5,6 +5,7 @@ description = "LangGraph agent workflows for GigOps Lite (personal portfolio pro
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "httpx==0.29.0",
     "langchain==1.5.2",
     "langchain-anthropic==1.9.0",
     "langchain-openai==1.8.7",

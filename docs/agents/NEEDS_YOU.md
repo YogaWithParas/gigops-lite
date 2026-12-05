@@ -54,6 +54,8 @@ How I will verify: the stage 0 `hello` script runs with `--live`, prints the mod
 | 1-2 | `uv run python -m gigops_agents.scripts.triage_samples --live --max-calls 20` | up to 16 (10 triage + about 6 drafts) | First real triage and routing of the 10 sample messages; compare with the offline fixture table |
 | 3 | `uv run python -m gigops_agents.evals.front_desk --live`, then `--live --resume <record>` until it finishes, then `--judge <record>` | about 70 in total, in passes of at most 50 (32 triage, about 18 drafts, about 18 judge) | First real eval score: accuracy, confusion table and reply quality. Each pass stops at the per-run cap and saves after every answer. Writes `docs/agents/evals/front-desk-latest.md`; commit it and the record in `agents/evals/recorded/` |
 
+| 6 | Terminal 1: `cd api && npm run dev`. Terminal 2 (agents/): `uv run python -m gigops_agents.scripts.triage_samples --live --with-api --max-calls 30` | up to about 24 (10 triage, drafts, plus a few tool rounds) | First real tool use: replies look up tasks and workers in the API, and `ai.*` events appear in `GET /audit` |
+
 ## Review when you can (work continued with a default)
 - Working branch: the harness was pushed as `claude/project-thread-n2c1um`. On your laptop, start a worktree on a nicer branch name (see the start steps in the project thread); the builder pushes that branch.
 - Stop gate: `.claude/hooks/stop-gate.cjs` blocks stopping while ANY `.claude/*-run.on` marker exists, so the same hook works for this workflow (`agents-run.on`) and the bridge (`bridge-run.on`). feature/sf-bridge has an older bridge-only version of the same file; if both branches are ever merged, keep this one.

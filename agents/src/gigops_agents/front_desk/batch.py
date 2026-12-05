@@ -21,6 +21,9 @@ from gigops_agents.front_desk.graph import (
     FrontDeskModels,
     build_front_desk_graph,
 )
+from gigops_agents.front_desk.resolve_tools import (
+    AuditSink,
+)
 from gigops_agents.front_desk.schemas import Category, InboxMessage
 from gigops_agents.live import LiveCallLimitError
 
@@ -69,9 +72,11 @@ def order_results(results: list[ItemResult]) -> list[ItemResult]:
 
 
 def build_batch_graph(
-    models: FrontDeskModels, threshold: float = DEFAULT_THRESHOLD
+    models: FrontDeskModels,
+    threshold: float = DEFAULT_THRESHOLD,
+    audit: AuditSink | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
-    front_desk = build_front_desk_graph(models, threshold)
+    front_desk = build_front_desk_graph(models, threshold, audit=audit)
 
     def dispatch(state: BatchState) -> list[Send]:
         return [
@@ -130,6 +135,7 @@ def run_batch(
     messages: list[InboxMessage],
     threshold: float = DEFAULT_THRESHOLD,
     concurrency: int = DEFAULT_CONCURRENCY,
+    audit: AuditSink | None = None,
 ) -> tuple[list[ItemResult], dict[str, int]]:
     """Triage every message in parallel (at most `concurrency` at once).
 
@@ -140,5 +146,5 @@ def run_batch(
     if not messages:
         return [], {"total": 0}
     config: RunnableConfig = {"max_concurrency": concurrency}
-    out = build_batch_graph(models, threshold).invoke({"messages": messages}, config=config)
+    out = build_batch_graph(models, threshold, audit).invoke({"messages": messages}, config=config)
     return order_results(out["results"]), out["summary"]

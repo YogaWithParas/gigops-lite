@@ -55,5 +55,14 @@ Return only the reply text.
 """
 
 
+RESOLVE_TOOLS_RULES = """
+You have tools to look up GigOps records (tasks, workers, audit history).
+- If the message mentions a task, job or worker id, look it up before replying.
+- Only state facts that are in the message or in a tool result. Never guess ids, names,
+  statuses or dates.
+- If a lookup fails or finds nothing, say the team will check; do not invent details.
+"""
+
+
 def resolve_user_prompt(category: str, sender_role: str, text: str) -> str:
     return f"Category: {category}\nMessage from a {sender_role}:\n\n{text}"
