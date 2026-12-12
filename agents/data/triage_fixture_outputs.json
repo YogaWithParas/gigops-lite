@@ -1,0 +1,13 @@
+{
+  "_note": "Hand-written example outputs for running the triage script offline. These are NOT model outputs; live results come from --live runs and the stage 3 evals.",
+  "m01": {"summary": "Worker paid for 32 of 40 completed tasks.", "category": "payout", "confidence": 0.93, "reason": "Payout amount is lower than work done."},
+  "m02": {"summary": "Client charged twice for one CX batch.", "category": "payout", "confidence": 0.95, "reason": "Duplicate charge."},
+  "m03": {"summary": "Worker disputes rejection of batch 12 labels.", "category": "qa_dispute", "confidence": 0.9, "reason": "Disagrees with a quality review."},
+  "m04": {"summary": "Client says delivered sentiment labels are wrong.", "category": "qa_dispute", "confidence": 0.86, "reason": "Disputes quality of delivered work."},
+  "m05": {"summary": "Submit button returns a 500 error.", "category": "task_ops", "confidence": 0.94, "reason": "Platform error blocks submission."},
+  "m06": {"summary": "Available worker has had an empty queue for two days.", "category": "task_ops", "confidence": 0.78, "reason": "Assignment appears stuck."},
+  "m07": {"summary": "Client asks for a Spanish CX queue for December.", "category": "general", "confidence": 0.88, "reason": "New work or feature request."},
+  "m08": {"summary": "Worker asks how to download a payout statement.", "category": "general", "confidence": 0.82, "reason": "How-to question about a statement, not a wrong payment."},
+  "m09": {"summary": "Worker reports an unspecified account problem.", "category": "task_ops", "confidence": 0.35, "reason": "Too vague to tell."},
+  "m10": {"summary": "Client has an unspecified question about last week.", "category": "general", "confidence": 0.3, "reason": "No detail given."}
+}

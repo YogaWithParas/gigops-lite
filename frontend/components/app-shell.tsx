@@ -15,6 +15,7 @@ import {
   LayoutGrid,
   ClipboardList,
   Menu,
+  Bot,
   X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -30,6 +31,7 @@ const opsNavItems = [
   { href: "/quality", label: "Quality", icon: ShieldCheck },
   { href: "/payouts", label: "Payouts", icon: WalletCards },
   { href: "/audit", label: "Audit", icon: FileClock },
+  { href: "/ai/front-desk", label: "AI Front Desk", icon: Bot },
   { href: "/integration-status", label: "Status", icon: Activity },
 ]
 

@@ -51,6 +51,25 @@ npm run typecheck
 npm run build
 ```
 
+## AI front desk proxy
+
+`/ai/front-desk/*` forwards to the Python service in `agents/` (default
+`http://localhost:8000`, change with `AGENTS_URL`): `POST /ai/front-desk/runs`,
+`GET /ai/front-desk/runs/:runId`, `GET /ai/front-desk/runs/:runId/events` (server-sent
+events), `POST /ai/front-desk/runs/:runId/cases/:messageId/resume`,
+`GET /ai/front-desk/review-queue`, `GET /ai/front-desk/health`. When the service is not
+running these return `503 AGENTS_UNAVAILABLE`.
+
+## Unit Tests (Vitest)
+
+```bash
+npm test
+```
+
+Covers the routes the AI agents service uses: `POST /audit` (only `ai.*` event types,
+strict Zod validation), `GET /tasks/:id`, `GET /agents/:id` and
+`GET /audit/entities/:entityId`. Tests start the app on a random port; no server needed.
+
 ## Backend Smoke Test (v0.3a)
 
 This smoke test assumes the backend is already running locally at:

@@ -179,11 +179,18 @@ export function updateTaskStatus(
   return task;
 }
 
-function appendAudit(input: Omit<AuditEvent, "id" | "timestamp">) {
+function appendAudit(input: Omit<AuditEvent, "id" | "timestamp">): AuditEvent {
   auditCounter += 1;
-  auditEvents.unshift({
+  const event: AuditEvent = {
     id: `AUD-${auditCounter}`,
     timestamp: new Date().toISOString(),
     ...input,
-  });
+  };
+  auditEvents.unshift(event);
+  return event;
+}
+
+/** Record an event written by the AI agents service (eventType starts with "ai."). */
+export function recordAiAudit(input: Omit<AuditEvent, "id" | "timestamp">): AuditEvent {
+  return appendAudit(input);
 }

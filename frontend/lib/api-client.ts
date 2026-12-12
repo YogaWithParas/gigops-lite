@@ -113,6 +113,7 @@ function normalizeEntityType(input: unknown, fallback: AuditEvent["entityType"] 
     case "worker":
     case "review":
     case "payout":
+    case "message": // inbox messages handled by the AI front desk
       return input
     case "agent":
       return "worker"
@@ -145,7 +146,7 @@ function toAuditEvent(input: unknown): AuditEvent | null {
     id: source.id,
     timestamp: source.timestamp ?? fallback?.timestamp ?? new Date().toISOString(),
     eventType: source.eventType,
-    actor: source.actor ?? fallback?.actor ?? "system",
+    actor: source.actor ?? (source.eventType.startsWith("ai.") ? "ai-front-desk" : fallback?.actor ?? "system"),
     entityType: normalizeEntityType(source.entityType, fallback?.entityType ?? "task"),
     entityId: source.entityId,
     summary: source.summary ?? fallback?.summary ?? "Audit event",

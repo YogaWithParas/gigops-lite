@@ -6,3 +6,21 @@ venv/
 .DS_Store
 
 *.tsbuildinfo
+
+# Secrets. .env.example stays tracked: it holds placeholders only.
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python (agents/ service)
+.venv/
+.data/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Claude Code: stop-gate counter, run-in-progress markers, personal local settings
+.claude/.stop-gate-count
+.claude/*-run.on
+.claude/settings.local.json
