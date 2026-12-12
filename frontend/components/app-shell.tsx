@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { usePersona, type PersonaRole } from "@/lib/persona-context"
+import { MobileTabBar } from "@/components/mobile-tab-bar"
 
 const opsNavItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -138,6 +139,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const { role } = usePersona()
   const navItems = navItemsByRole[role]
+  // Worker and Client get a bottom tab bar on phones; Ops keeps the menu button
+  // because its nine pages are a desktop console.
+  const showTabBar = role !== "ops"
 
   return (
     <div className="flex min-h-screen flex-col bg-background lg:flex-row">
@@ -174,15 +178,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {mobileOpen && (
         <div className="space-y-3 border-b border-border bg-sidebar px-4 py-3 lg:hidden">
           <RoleSwitcher />
-          <NavLinks items={navItems} onNavigate={() => setMobileOpen(false)} />
+          {showTabBar ? null : <NavLinks items={navItems} onNavigate={() => setMobileOpen(false)} />}
         </div>
       )}
 
-      <main className="flex-1">
-        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <main className={cn("flex-1", showTabBar && "pb-[calc(env(safe-area-inset-bottom)+4.5rem)] lg:pb-0")}>
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           {children}
         </div>
       </main>
+
+      {showTabBar ? <MobileTabBar items={navItems} /> : null}
     </div>
   )
 }
