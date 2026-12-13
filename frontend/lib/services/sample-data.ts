@@ -35,6 +35,7 @@ export const customers: Customer[] = [
   { id: "cus-tom", businessId: "biz-maple", name: "Tom W.", phone: "555-0204", address: "77 Alder Ave" },
   { id: "cus-aisha", businessId: "biz-maple", name: "Aisha N.", phone: "555-0205", address: "15 Willow Ct" },
   { id: "cus-omar", businessId: "biz-maple", name: "Omar F.", phone: "555-0206", address: "301 Fir St" },
+  { id: "cus-lena", businessId: "biz-maple", name: "Lena B.", phone: "555-0207", address: "58 Hemlock Dr" },
 ]
 
 export const priceList: PriceListItem[] = [
@@ -123,6 +124,18 @@ export const leads: Lead[] = [
     autoReplySentAt: "2026-12-08T09:15:30-07:00",
     photoCount: 0,
   },
+  {
+    id: "lead-107",
+    businessId: "biz-maple",
+    customerId: "cus-lena",
+    source: "text",
+    trade: "handyman",
+    summary: "New kitchen tap",
+    status: "won",
+    receivedAt: "2026-12-11T18:30:00-07:00",
+    autoReplySentAt: "2026-12-11T18:30:30-07:00",
+    photoCount: 1,
+  },
 ]
 
 export const quotes: Quote[] = [
@@ -167,6 +180,20 @@ export const quotes: Quote[] = [
     sentAt: "2026-12-08T10:05:00-07:00",
     approvedAt: "2026-12-08T11:20:00-07:00",
     earliestSlot: "2026-12-14T13:00:00-07:00",
+  },
+  {
+    id: "quote-204",
+    leadId: "lead-107",
+    businessId: "biz-maple",
+    status: "approved",
+    lines: [
+      { priceListItemId: "pl-tap", description: "Replace kitchen tap", quantity: 1, unitPriceCents: 11000 },
+      { priceListItemId: "pl-trip", description: "Trip charge", quantity: 1, unitPriceCents: 2500 },
+    ],
+    createdAt: "2026-12-12T09:00:00-07:00",
+    sentAt: "2026-12-12T09:05:00-07:00",
+    approvedAt: "2026-12-12T11:40:00-07:00",
+    earliestSlot: "2026-12-14T14:00:00-07:00",
   },
 ]
 
@@ -231,5 +258,26 @@ export const jobs: Job[] = [
       { id: "p4", kind: "existing_damage", caption: "Dent in hallway wall", takenAt: "2026-12-14T13:03:00-07:00" },
     ],
     checkedInAt: "2026-12-14T13:00:00-07:00",
+  },
+  {
+    // Ravi's second job of the day, not started yet.
+    id: "job-303",
+    businessId: "biz-maple",
+    quoteId: "quote-204",
+    customerId: "cus-lena",
+    trade: "handyman",
+    title: "New kitchen tap",
+    address: "58 Hemlock Dr",
+    status: "booked",
+    scheduledStart: "2026-12-14T14:00:00-07:00",
+    crewMemberIds: ["crew-ravi"],
+    checklist: [
+      { id: "t1", label: "Shut off the water", done: false },
+      { id: "t2", label: "Swap the tap", done: false },
+      { id: "t3", label: "Check for leaks", done: false },
+    ],
+    extraWork: [],
+    timeEntries: [],
+    photos: [],
   },
 ]

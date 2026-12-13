@@ -16,9 +16,10 @@ import {
   ClipboardList,
   Menu,
   Bot,
+  CalendarCheck,
   X,
 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { activeHref, cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { usePersona, type PersonaRole } from "@/lib/persona-context"
 import { MobileTabBar } from "@/components/mobile-tab-bar"
@@ -37,6 +38,7 @@ const opsNavItems = [
 ]
 
 const workerNavItems = [
+  { href: "/crew", label: "Today", icon: CalendarCheck },
   { href: "/worker", label: "My Tasks", icon: ListTodo },
   { href: "/worker/payouts", label: "My Payouts", icon: WalletCards },
 ]
@@ -94,7 +96,7 @@ function NavLinks({ items, onNavigate }: { items: typeof opsNavItems; onNavigate
     <nav className="flex flex-col gap-1" aria-label="Main navigation">
       {items.map((item) => {
         const Icon = item.icon
-        const active = pathname === item.href
+        const active = item.href === activeHref(pathname, items)
         return (
           <Link
             key={item.href}

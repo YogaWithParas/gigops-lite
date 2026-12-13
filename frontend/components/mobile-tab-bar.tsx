@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import type { LucideIcon } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { activeHref, cn } from "@/lib/utils"
 
 export interface TabItem {
   href: string
@@ -25,7 +25,7 @@ export function MobileTabBar({ items }: { items: TabItem[] }) {
       <ul className="mx-auto flex max-w-md">
         {items.map((item) => {
           const Icon = item.icon
-          const active = pathname === item.href
+          const active = item.href === activeHref(pathname, items)
           return (
             <li key={item.href} className="flex-1">
               <Link
