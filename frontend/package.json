@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"lib/**/*.test.ts\"",
     "test:routes": "node scripts/smoke-test-routes.mjs",
     "verify": "npm run build && npm run typecheck",
     "scan:legacy": "node scripts/scan-legacy-terms.mjs",
-    "check": "npm run verify && npm run scan:legacy"
+    "check": "npm run verify && npm test && npm run scan:legacy"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

@@ -6,7 +6,7 @@ import { gigWorkers, jobs } from "@/lib/gig-data"
 // Auth0-backed RBAC is planned but not implemented (see docs/auth-rbac.md). This
 // context is a mock, client-side-only stand-in so the prototype can demo Client,
 // Worker, and Ops views without building real login. It is not a security boundary.
-export type PersonaRole = "ops" | "worker" | "client"
+export type PersonaRole = "owner" | "worker" | "client" | "ops"
 
 const STORAGE_KEY = "gigops-persona"
 
