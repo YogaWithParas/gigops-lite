@@ -8,7 +8,7 @@ export function PageHeader({
   children?: React.ReactNode
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex sm:mb-8 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-3xl">
           {title}
@@ -19,7 +19,7 @@ export function PageHeader({
           </p>
         )}
       </div>
-      {children && <div className="flex shrink-0 items-center gap-3">{children}</div>}
+      {children && <div className="flex w-full shrink-0 items-center gap-3 sm:w-auto">{children}</div>}
     </div>
   )
 }
