@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import { AppShell } from '@/components/app-shell'
 import { PersonaProvider } from '@/lib/persona-context'
+import { DemoStoreProvider } from '@/lib/demo/demo-store'
 import './globals.css'
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] })
@@ -60,7 +61,9 @@ export default function RootLayout({
     >
       <body className="font-sans antialiased">
         <PersonaProvider>
-          <AppShell>{children}</AppShell>
+          <DemoStoreProvider>
+            <AppShell>{children}</AppShell>
+          </DemoStoreProvider>
         </PersonaProvider>
         <Analytics />
         <SpeedInsights />

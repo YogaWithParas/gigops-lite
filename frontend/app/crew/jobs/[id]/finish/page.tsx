@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Banknote, Check, ChevronLeft, CircleAlert, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SignaturePad } from "@/components/crew/signature-pad"
-import { useCrewStore } from "@/lib/crew/crew-store"
+import { useDemoStore } from "@/lib/demo/demo-store"
 import { formatCents, formatMinutes, formatTime } from "@/lib/crew/format"
 import { jobBill, markPaid, signJob } from "@/lib/services/job-actions"
 import { billableMinutes, missingProof } from "@/lib/services/rules"
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 // Interac e-Transfer, which is how many small crews in Canada get paid today.
 export default function CrewSignAndPayPage() {
   const params = useParams<{ id: string }>()
-  const { jobs, crewMemberId, now, apply } = useCrewStore()
+  const { jobs, crewMemberId, now, apply } = useDemoStore()
   const [hasInk, setHasInk] = useState(false)
   const [error, setError] = useState("")
   const [paidWith, setPaidWith] = useState("")

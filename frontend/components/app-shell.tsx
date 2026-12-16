@@ -17,6 +17,7 @@ import {
   Menu,
   Bot,
   CalendarCheck,
+  Inbox,
   X,
 } from "lucide-react"
 import { activeHref, cn } from "@/lib/utils"
@@ -37,6 +38,13 @@ const opsNavItems = [
   { href: "/integration-status", label: "Status", icon: Activity },
 ]
 
+// The owner of a handyman or moving business: leads and quotes first, then
+// the crew's day.
+const ownerNavItems = [
+  { href: "/owner", label: "Leads", icon: Inbox },
+  { href: "/crew", label: "Crew today", icon: CalendarCheck },
+]
+
 const workerNavItems = [
   { href: "/crew", label: "Today", icon: CalendarCheck },
   { href: "/worker", label: "My Tasks", icon: ListTodo },
@@ -49,14 +57,16 @@ const clientNavItems = [
 ]
 
 const navItemsByRole: Record<PersonaRole, typeof opsNavItems> = {
+  owner: ownerNavItems,
   ops: opsNavItems,
   worker: workerNavItems,
   client: clientNavItems,
 }
 
 const roleLabels: Record<PersonaRole, string> = {
+  owner: "Owner",
   ops: "Ops",
-  worker: "Worker",
+  worker: "Crew",
   client: "Client",
 }
 
@@ -140,6 +150,14 @@ function Brand() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const { role } = usePersona()
+  const pathname = usePathname()
+
+  // The customer's quote link (/q/...) is a page the customer opens from a
+  // text, so it gets no menu, role switcher or tab bar.
+  if (pathname.startsWith("/q/")) {
+    return <main className="mx-auto min-h-screen w-full max-w-md bg-background px-4 py-6">{children}</main>
+  }
+
   const navItems = navItemsByRole[role]
   // Worker and Client get a bottom tab bar on phones; Ops keeps the menu button
   // because its nine pages are a desktop console.

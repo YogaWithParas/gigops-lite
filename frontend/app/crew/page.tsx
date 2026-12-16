@@ -3,8 +3,8 @@
 import Link from "next/link"
 import { ChevronRight, Clock, MapPin, RotateCcw, Truck, Wrench } from "lucide-react"
 import { JobStatusBadge } from "@/components/crew/job-status"
-import { DEMO_DAY, useCrewStore } from "@/lib/crew/crew-store"
-import { formatDay, formatMinutes, formatTime } from "@/lib/crew/format"
+import { DEMO_DAY, useDemoStore } from "@/lib/demo/demo-store"
+import { formatDay, formatDayTime, formatMinutes, formatTime } from "@/lib/crew/format"
 import { jobsForCrewOnDay, runningEntry } from "@/lib/services/job-actions"
 import { billableMinutes, checklistProgress } from "@/lib/services/rules"
 import { business, crew, customers } from "@/lib/services/sample-data"
@@ -13,11 +13,15 @@ import { cn } from "@/lib/utils"
 // Today: the crew member's jobs for the day, in order. The first job that
 // isn't paid yet is "Up next", so they always know where to go.
 export default function CrewTodayPage() {
-  const { jobs, crewMemberId, setCrewMemberId, now, resetDemo } = useCrewStore()
+  const { jobs, crewMemberId, setCrewMemberId, now, resetDemo } = useDemoStore()
   const crewMembers = crew.filter((person) => person.role === "crew")
   const me = crew.find((person) => person.id === crewMemberId)
   const today = jobsForCrewOnDay(jobs, crewMemberId, DEMO_DAY, business)
   const nextId = today.find((job) => job.status !== "paid")?.id
+  // Jobs booked for later days, such as one a customer just approved.
+  const comingUp = jobs
+    .filter((job) => job.crewMemberIds.includes(crewMemberId) && Date.parse(job.scheduledStart) >= Date.parse(`${DEMO_DAY}T23:59:59-07:00`))
+    .sort((a, b) => Date.parse(a.scheduledStart) - Date.parse(b.scheduledStart))
   const nowIso = now()
 
   return (
@@ -114,6 +118,28 @@ export default function CrewTodayPage() {
           })}
         </ul>
       )}
+
+      {comingUp.length > 0 ? (
+        <section className="mt-6" aria-label="Coming up">
+          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Coming up</h2>
+          <ul className="space-y-2">
+            {comingUp.map((job) => (
+              <li key={job.id}>
+                <Link
+                  href={`/crew/jobs/${job.id}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-3 text-sm hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-foreground">{job.title}</span>
+                    <span className="text-muted-foreground">{formatDayTime(job.scheduledStart)}</span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="mt-8 flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-3 text-xs text-muted-foreground">
         <span>Demo day. Every job, name and price is made up.</span>

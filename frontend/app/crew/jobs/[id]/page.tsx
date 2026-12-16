@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { JobStatusBadge, JobSteps } from "@/components/crew/job-status"
-import { useCrewStore } from "@/lib/crew/crew-store"
+import { useDemoStore } from "@/lib/demo/demo-store"
 import { formatCents, formatMinutes, formatTime, parseDollars } from "@/lib/crew/format"
 import {
   addExtraWork,
@@ -67,7 +67,7 @@ function Section({ title, children, aside }: { title: string; children: React.Re
 
 export default function CrewJobPage() {
   const params = useParams<{ id: string }>()
-  const { jobs, crewMemberId, now, apply } = useCrewStore()
+  const { jobs, crewMemberId, now, apply } = useDemoStore()
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null)
   const job = jobs.find((item) => item.id === params.id)
 

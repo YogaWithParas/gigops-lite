@@ -38,3 +38,21 @@ export function parseDollars(text: string): number {
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return Number.NaN
   return Math.round(Number(cleaned) * 100)
 }
+
+// "Tue, Dec 15, 9:00 AM" on the business's clock.
+export function formatDayTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: business.timezone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso))
+}
+
+// 130 -> "2 h 10 min ago" style wait, shortened for a card.
+export function formatWait(minutes: number): string {
+  if (minutes < 1) return "just now"
+  return `${formatMinutes(minutes)} ago`
+}

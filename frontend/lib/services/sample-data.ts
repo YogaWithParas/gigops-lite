@@ -36,6 +36,8 @@ export const customers: Customer[] = [
   { id: "cus-aisha", businessId: "biz-maple", name: "Aisha N.", phone: "555-0205", address: "15 Willow Ct" },
   { id: "cus-omar", businessId: "biz-maple", name: "Omar F.", phone: "555-0206", address: "301 Fir St" },
   { id: "cus-lena", businessId: "biz-maple", name: "Lena B.", phone: "555-0207", address: "58 Hemlock Dr" },
+  // No lead yet: the "a missed call comes in" demo button uses this customer.
+  { id: "cus-dana", businessId: "biz-maple", name: "Dana R.", phone: "555-0208", address: "12 Poplar Pl" },
 ]
 
 export const priceList: PriceListItem[] = [
