@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useState } from "react"
 import { CalendarCheck, Check } from "lucide-react"
@@ -190,6 +191,11 @@ export default function CustomerQuotePage() {
           {error}
         </p>
       ) : null}
+
+      {/* Keep the customer preview self-contained, with a way back for demo visitors. */}
+      <Button variant="outline" className="h-12 w-full rounded-xl" asChild>
+        <Link href={`/owner/leads/${lead.id}`}>Back to owner demo</Link>
+      </Button>
     </div>
   )
 }
